@@ -17,7 +17,7 @@ The portal interface is in Spanish.
 
 ## Screenshots
 
-All values are invented.
+All values are invented. The text is translated for these images only.
 
 | Summary | One measure | Live | Sessions |
 | --- | --- | --- | --- |
