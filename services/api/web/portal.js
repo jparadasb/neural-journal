@@ -8,11 +8,11 @@ const el = (tag, text, cls) => {
 }
 const GROUPS = [
   ['EEG', [['TP9'], ['AF7'], ['AF8'], ['TP10']]],
-  ['Óptico (PPG)', [['PPG1'], ['PPG2'], ['PPG3']]],
-  ['Movimiento', [['accel_x', 'accel_y', 'accel_z'], ['gyro_x', 'gyro_y', 'gyro_z']]],
+  [tr('Óptico (PPG)'), [['PPG1'], ['PPG2'], ['PPG3']]],
+  [tr('Movimiento'), [['accel_x', 'accel_y', 'accel_z'], ['gyro_x', 'gyro_y', 'gyro_z']]],
 ]
-const TITLES = { accel_x: 'Acelerómetro', gyro_x: 'Giroscopio' }
-const UNITS = { uV: 'µV', counts: 'cuentas', xyz_counts: 'cuentas', synthetic: 'u. arbitrarias' }
+const TITLES = { accel_x: tr('Acelerómetro'), gyro_x: tr('Giroscopio') }
+const UNITS = { uV: 'µV', counts: tr('cuentas'), xyz_counts: tr('cuentas'), synthetic: tr('u. arbitrarias') }
 const EEG = GROUPS[0][1].flat()
 const LEFT = 62, BOTTOM = 18, PAGE = 75, KEEP_MS = 40000
 const plots = []
@@ -20,8 +20,8 @@ let token = sessionStorage.getItem('token') || ''
 let mode = 'summary', data = {}, range = [0, 1], hover = null, dirty = true
 let stream = null, live = null, session = null, offset = 0, request = 0
 
-const number = v => Math.abs(v) >= 1e4 ? Math.round(v).toLocaleString('es') : Number(v.toPrecision(4)).toLocaleString('es')
-const clock = (ms, digits = 1) => new Date(ms).toLocaleTimeString('es', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: digits || undefined })
+const number = v => Math.abs(v) >= 1e4 ? Math.round(v).toLocaleString(LOCALE) : Number(v.toPrecision(4)).toLocaleString(LOCALE)
+const clock = (ms, digits = 1) => new Date(ms).toLocaleTimeString(LOCALE, { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: digits || undefined })
 
 async function api(path, options = {}) {
   const headers = { 'X-Journal': '1' }
@@ -30,7 +30,7 @@ async function api(path, options = {}) {
   const res = await fetch(path, { ...options, headers, redirect: 'manual' })
   // Cloudflare Access answers an expired login with a redirect to its own site.
   if (res.type === 'opaqueredirect') { expired(); throw Error('auth') }
-  if (res.status === 401 || res.status === 403) { logout(token ? 'Token rechazado.' : ''); throw Error('auth') }
+  if (res.status === 401 || res.status === 403) { logout(token ? tr('Token rechazado.') : ''); throw Error('auth') }
   if (!res.ok) throw Error('HTTP ' + res.status)
   return res
 }
@@ -51,7 +51,7 @@ function build() {
       })
       const canvas = el('canvas')
       canvas.setAttribute('role', 'img')
-      canvas.setAttribute('aria-label', `${TITLES[names[0]] || names[0]}. Valores en la tabla de resumen.`)
+      canvas.setAttribute('aria-label', tr('{name}. Valores en la tabla de resumen.', { name: TITLES[names[0]] || names[0] }))
       canvas.onpointermove = e => { hover = { x: e.offsetX, y: e.clientY, left: e.clientX, names }; dirty = true }
       canvas.onpointerleave = () => { hover = null; by('tip').hidden = true; dirty = true }
       box.append(head, canvas)
@@ -107,7 +107,7 @@ function draw() {
     const limits = EEG.includes(p.names[0]) ? shared : extent(p.names)
     const first = p.names.map(n => data[n]).find(Boolean)
     p.unit.textContent = first ? UNITS[first.unit] || first.unit : ''
-    if (!limits || !first) { g.textAlign = 'center'; g.fillText('Sin datos', (LEFT + w) / 2, h / 2); continue }
+    if (!limits || !first) { g.textAlign = 'center'; g.fillText(tr('Sin datos'), (LEFT + w) / 2, h / 2); continue }
     const [lo, hi] = limits, base = h - BOTTOM
     const x = t => LEFT + (t - range[0]) / (range[1] - range[0]) * (w - LEFT)
     const y = v => 5 + (hi - v) / (hi - lo) * (base - 5)
@@ -186,7 +186,7 @@ function summarize() {
     }
     if (!count) continue
     const row = el('tr')
-    for (const v of [n.replace('_', ' '), count.toLocaleString('es'), number(lo), number(sum / count), number(hi), UNITS[c.unit] || c.unit]) row.append(el('td', v))
+    for (const v of [n.replace('_', ' '), count.toLocaleString(LOCALE), number(lo), number(sum / count), number(hi), UNITS[c.unit] || c.unit]) row.append(el('td', v))
     rows.push(row)
   }
   by('summary').replaceChildren(...rows)
@@ -204,7 +204,7 @@ const gapCount = batches => batches.filter(b => b.gaps.length).length
 
 function expired() {
   stream?.abort()
-  const link = el('a', 'La sesión caducó. Volver a entrar.')
+  const link = el('a', tr('La sesión caducó. Volver a entrar.'))
   link.href = '/'
   link.onclick = e => { e.preventDefault(); location.reload() }
   by('state').replaceChildren(link); said = null
@@ -217,12 +217,12 @@ async function poll() {
   try { board = (await (await api('/v1/status')).json()).find(g => g.id !== 'simulator') || null } catch { return }
   const s = board?.state || {}, online = board && board.age < 12
   if (asked && (Date.now() - asked.at > 15000 || (asked.action === 'start') === !!s.streaming)) asked = null
-  const [title, help] = !online ? ['Placa sin conexión', 'No envía señales al servidor. Tras un reinicio necesita «python tools/gateway.py configure» por USB.']
-    : s.streaming ? ['Grabando', '']
-    : s.ready ? ['Muse listo, sin grabar', 'Pulsa «Iniciar grabación» para ver las señales.']
-    : s.connected ? ['Preparando los sensores del Muse', '']
-    : ['Buscando el Muse', 'Enciende la diadema y ciérrala en otras aplicaciones.']
-  by('board-state').textContent = asked ? (asked.action === 'start' ? 'Iniciando…' : 'Deteniendo…') : title
+  const [title, help] = !online ? [tr('Placa sin conexión'), tr('No envía señales al servidor. Tras un reinicio necesita «python tools/gateway.py configure» por USB.')]
+    : s.streaming ? [tr('Grabando'), '']
+    : s.ready ? [tr('Muse listo, sin grabar'), tr('Pulsa «Iniciar grabación» para ver las señales.')]
+    : s.connected ? [tr('Preparando los sensores del Muse'), '']
+    : [tr('Buscando el Muse'), tr('Enciende la diadema y ciérrala en otras aplicaciones.')]
+  by('board-state').textContent = asked ? (asked.action === 'start' ? tr('Iniciando…') : tr('Deteniendo…')) : title
   by('board-help').textContent = help
   by('record').hidden = !!s.streaming
   by('record').disabled = !online || !s.ready || !!asked
@@ -233,7 +233,7 @@ async function order(action) {
   asked = { action, at: Date.now() }
   by('record').disabled = by('halt').disabled = true
   try { await api('/v1/control', { method: 'POST', body: JSON.stringify({ gateway: board.id, action }) }) }
-  catch (error) { asked = null; if (error.message !== 'auth') by('board-help').textContent = 'La placa no está disponible.' }
+  catch (error) { asked = null; if (error.message !== 'auth') by('board-help').textContent = tr('La placa no está disponible.') }
 }
 by('record').onclick = () => { order('start'); location.hash = '#vivo' }
 by('halt').onclick = () => order('stop')
@@ -248,10 +248,10 @@ const levels = Waves.BANDS.map(([name, , , color]) => {
   return value
 })
 // Ordered as worn, from the left ear to the right ear.
-const PLACES = { TP9: 'Oreja izq.', AF7: 'Frente izq.', AF8: 'Frente der.', TP10: 'Oreja der.' }
-const LEVELS = { good: ['✓', 'Bueno'], fair: ['!', 'Regular'], bad: ['✕', 'Malo'], none: ['–', 'Sin datos'] }
+const PLACES = { TP9: tr('Oreja izq.'), AF7: tr('Frente izq.'), AF8: tr('Frente der.'), TP10: tr('Oreja der.') }
+const LEVELS = { good: ['✓', tr('Bueno')], fair: ['!', tr('Regular')], bad: ['✕', tr('Malo')], none: ['–', tr('Sin datos')] }
 const sensors = Object.entries(PLACES).map(([name, place]) => {
-  const item = el('li'), mark = el('span', '–', 'mark'), level = el('b', 'Sin datos')
+  const item = el('li'), mark = el('span', '–', 'mark'), level = el('b', tr('Sin datos'))
   mark.setAttribute('aria-hidden', 'true')
   item.append(mark, level, el('span', place, 'place')); by('contact').append(item)
   return { name, item, mark, level, recent: [] }
@@ -324,7 +324,7 @@ async function listen() {
       if (mine.signal.aborted || error.message === 'auth') return
     }
     if (mine.signal.aborted) return
-    say('Sin conexión con el servidor. Reintentando.')
+    say(tr('Sin conexión con el servidor. Reintentando.'))
     await new Promise(r => setTimeout(r, 2000))
   }
 }
@@ -340,7 +340,7 @@ function follow() {
   live.lag += (wanted - live.lag) * (live.batches < 3 ? 1 : 0.03)
   const end = live.final || quiet > 3000 ? live.newest : Math.min(Date.now() - live.lag, live.newest)
   if (end !== range[1] || dirty) { range = [end - width, end]; dirty = true }
-  say(live.final ? 'Sesión terminada.' : quiet > 3000 ? 'Sin datos nuevos desde hace ' + Math.round(quiet / 1000) + ' s.' : 'Recibiendo datos.')
+  say(live.final ? tr('Sesión terminada.') : quiet > 3000 ? tr('Sin datos nuevos desde hace {n} s.', { n: Math.round(quiet / 1000) }) : tr('Recibiendo datos.'))
 }
 const middle = v => [...v].sort((a, b) => a - b)[v.length >> 1]
 
@@ -349,11 +349,11 @@ const lasted = s => {
   const seconds = s.last_received ? (new Date(s.last_received) - new Date(s.created)) / 1000 : 0
   return seconds >= 90 ? Math.round(seconds / 60) + ' min' : Math.round(seconds) + ' s'
 }
-const when = (s, options) => new Date(s.created).toLocaleString('es', options)
+const when = (s, options) => new Date(s.created).toLocaleString(LOCALE, options)
 function sessionRow(s, dated) {
   const item = el('li'), link = el(s.batches ? 'a' : 'div', undefined, s.batches ? '' : 'row'), info = el('div', undefined, 'text')
   if (s.batches) link.href = '#sesiones/' + s.id
-  const notes = [s.source === 'muse_ble' ? 'Muse' : 'Sintético', !s.closed && 'Abierta', s.batches_with_gaps && s.batches_with_gaps + (s.batches_with_gaps === 1 ? ' lote con avisos' : ' lotes con avisos')]
+  const notes = [s.source === 'muse_ble' ? 'Muse' : tr('Sintético'), !s.closed && tr('Abierta'), s.batches_with_gaps && (s.batches_with_gaps === 1 ? tr('1 lote con avisos') : tr('{n} lotes con avisos', { n: s.batches_with_gaps }))]
   info.append(el('div', when(s, { ...(dated && { weekday: 'long', day: 'numeric', month: 'long' }), hour: '2-digit', minute: '2-digit' })), el('div', notes.filter(Boolean).join(' · ')))
   link.append(info, el('div', lasted(s), 'end')); item.append(link)
   return item
@@ -398,13 +398,13 @@ async function load() {
   by('position').value = offset
   by('prev').disabled = offset === 0
   by('next').disabled = offset + PAGE >= session.batches
-  stats([['Tramo', `${clock(range[0], 0)} – ${clock(range[1], 0)}`], ['Lotes', `${offset + 1}–${offset + batches.length} de ${session.batches}`], ['Lotes con avisos', gapCount(batches)], ['Paquetes sin decodificar', batches.reduce((n, b) => n + b.skipped, 0)]])
+  stats([[tr('Tramo'), `${clock(range[0], 0)} – ${clock(range[1], 0)}`], [tr('Lotes'), tr('{from}–{to} de {total}', { from: offset + 1, to: offset + batches.length, total: session.batches })], [tr('Lotes con avisos'), gapCount(batches)], [tr('Paquetes sin decodificar'), batches.reduce((n, b) => n + b.skipped, 0)]])
   say('')
   by('plots').style.opacity = 1
   dirty = true
   summarize()
 }
-function failed(error) { by('plots').style.opacity = 1; if (error.message !== 'auth') say('No se pudo cargar: ' + error.message) }
+function failed(error) { by('plots').style.opacity = 1; if (error.message !== 'auth') say(tr('No se pudo cargar: {error}', { error: error.message })) }
 const move = to => { offset = Math.max(0, Math.min(to, session.batches - 1)); load().catch(failed) }
 by('prev').onclick = () => move(offset - PAGE)
 by('next').onclick = () => move(offset + PAGE)
@@ -419,7 +419,7 @@ by('csv').onclick = async () => {
   by('csv').disabled = false
 }
 
-const ROUTES = { resumen: ['summary', 'Resumen'], vivo: ['live', 'En vivo'], sesiones: ['history', 'Sesiones'], actividad: ['activity', 'Actividad'], salud: ['health', 'Salud'] }
+const ROUTES = { resumen: ['summary', tr('Resumen')], vivo: ['live', tr('En vivo')], sesiones: ['history', tr('Sesiones')], actividad: ['activity', tr('Actividad')], salud: ['health', tr('Salud')] }
 function show(next, item) {
   const [hash, [, title]] = Object.entries(ROUTES).find(([, r]) => r[0] === next)
   mode = next
@@ -475,13 +475,13 @@ async function enter() {
   by('login').hidden = true
   by('app').hidden = by('tabs').hidden = false
   route()
-  Activity.init(api).catch(() => { by('activity-note').textContent = 'Este navegador no permite guardar actividades.' })
+  Activity.init(api).catch(() => { by('activity-note').textContent = tr('Este navegador no permite guardar actividades.') })
 }
 by('login').onsubmit = e => {
   e.preventDefault()
   token = by('token').value.trim(); by('token').value = ''
-  if (!/^[\x21-\x7e]+$/.test(token)) { logout('Token no válido.'); return }
-  enter().catch(error => { if (error.message !== 'auth') logout('No se pudo conectar con el servidor.') })
+  if (!/^[\x21-\x7e]+$/.test(token)) { logout(tr('Token no válido.')); return }
+  enter().catch(error => { if (error.message !== 'auth') logout(tr('No se pudo conectar con el servidor.')) })
 }
 build()
 function frame(now) {
@@ -494,16 +494,16 @@ function frame(now) {
 setInterval(() => {
   if (mode !== 'live' || !live || by('app').hidden) return
   summarize()
-  stats([['Retraso', live.delays.length ? Math.max(0, Math.round(middle(live.delays))) + ' ms' : '—'], ['Lotes guardados', live.batches], ['Lotes con avisos', live.gaps]])
+  stats([[tr('Retraso'), live.delays.length ? Math.max(0, Math.round(middle(live.delays))) + ' ms' : '—'], [tr('Lotes guardados'), live.batches], [tr('Lotes con avisos'), live.gaps]])
 }, 1000)
 requestAnimationFrame(frame)
 // Behind Cloudflare Access no token is needed. Locally this shows the form.
 enter().catch(error => {
   if (error.message === 'auth') return
-  if (navigator.onLine && token) { logout('No se pudo conectar con el servidor.'); return }
+  if (navigator.onLine && token) { logout(tr('No se pudo conectar con el servidor.')); return }
   // Offline, keep activity recording available. Uploads wait for a connection.
   by('app').hidden = by('tabs').hidden = false
-  show('activity'); say('Sin conexión con el servidor.')
+  show('activity'); say(tr('Sin conexión con el servidor.'))
   Activity.init(api).catch(() => {})
 })
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})

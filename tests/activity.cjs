@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 390, height: 800 }, geolocation: { latitude: 10.5, longitude: -20.6, accuracy: 5 }, permissions: ["geolocation"] });
+    const context = await browser.newContext({ locale: "es", viewport: { width: 390, height: 800 }, geolocation: { latitude: 10.5, longitude: -20.6, accuracy: 5 }, permissions: ["geolocation"] });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));

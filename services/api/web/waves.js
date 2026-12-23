@@ -2,7 +2,7 @@
 // Decorative 3D ribbons. Height follows each band's share of recent EEG power.
 const Waves = (() => {
   const BANDS = [
-    ['Delta', 1, 4, '#9887ef'], ['Theta', 4, 8, '#e24d8b'], ['Alfa', 8, 13, '#338ced'],
+    ['Delta', 1, 4, '#9887ef'], ['Theta', 4, 8, '#e24d8b'], [tr('Alfa'), 8, 13, '#338ced'],
     ['Beta', 13, 30, '#00a888'], ['Gamma', 30, 44, '#d28e05'],
   ]
   const STRANDS = 26, POINTS = 200, SIZE = 512, RATE = 256

@@ -18,6 +18,12 @@ Resumen shows the board, the pinned measures and the last recording. Each measur
 
 Charts show single days for a week or a month. Longer ranges average the days in each week, month or quarter. Daily totals leave today out of the average because the day is not complete.
 
+## Languages
+
+The portal starts in the first browser language that it supports, or in English. The selector at the bottom of each view changes it, and that browser keeps the choice. Dates and numbers follow the same language, always with a 24-hour clock.
+
+The Spanish text in the source is the key. To add a language, add its name to LANGUAGES and its texts to DICTIONARY in `services/api/web/i18n.js`. `tests/test_i18n.py` reports texts without a translation. The setup page that the board shows is separate and stays in Spanish.
+
 ## Sensor contact
 
 En vivo rates each EEG channel from its last two seconds. A clipping channel, or more than 100 µV RMS between 1 and 44 Hz, is Malo. More than 40 µV RMS, or more than 100 µV RMS of 50 or 60 Hz mains noise, is Regular. The mark is the middle of the last five readings. The limits were chosen from a few recordings of one person. They do not measure impedance, and movement or blinks also raise the values.

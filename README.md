@@ -13,11 +13,11 @@ Self-hosted recorder for a Muse 2 headband, phone activity and Apple Health data
 - **Apple Health.** Import the full history and receive daily updates from the Health Auto Export app. The portal compares the last 14 days with your usual range.
 - **Privacy.** Recordings are encrypted before they reach the database. There are no analytics. Remote access is optional.
 
-The portal interface is in Spanish.
+The portal is in Spanish and English. It follows the browser language, and a selector at the bottom of each view changes it.
 
 ## Screenshots
 
-All values are invented. The text is translated for these images only.
+All values are invented.
 
 | Summary | One measure | Live | Sessions |
 | --- | --- | --- | --- |

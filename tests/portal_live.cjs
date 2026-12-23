@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
   try {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
+    const page = await browser.newPage({ locale: "es", viewport: { width: 1200, height: 1000 } });
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.setDefaultTimeout(15000);

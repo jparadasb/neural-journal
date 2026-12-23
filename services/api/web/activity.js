@@ -2,7 +2,7 @@
 // Records location and movement while the page is visible. Every ten seconds the
 // data goes to IndexedDB first and leaves it only after the server confirms.
 const Activity = (() => {
-  const KINDS = { walk: 'Caminar', run: 'Correr', bike: 'Bicicleta', other: 'Otra' }
+  const KINDS = { walk: tr('Caminar'), run: tr('Correr'), bike: tr('Bicicleta'), other: tr('Otra') }
   let db, current = null, watch = null, lock = null, buffer = null, second = null, syncing = false, chosen = null, request
 
   const wrap = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
@@ -32,7 +32,7 @@ const Activity = (() => {
     return sum
   }
   const span = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` }
-  const km = m => (m / 1000).toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' km'
+  const km = m => (m / 1000).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' km'
   const tell = text => { by('activity-note').textContent = text }
 
   function route(points) {
@@ -73,8 +73,8 @@ const Activity = (() => {
       const p = { t: Math.round(timestamp), lat: c.latitude, lon: c.longitude, accuracy: c.accuracy, altitude: c.altitude, speed: c.speed }
       if (!current || p.t < current.begun - 5000) return
       buffer.points.push(p); current.points.push(p)
-      tell((current.resumed ? 'Actividad retomada; puede faltar el tramo en que la app estuvo cerrada. ' : '') + 'Registrando. Mantén esta pantalla abierta y encendida.')
-    }, error => tell(error.code === 1 ? 'Sin permiso de ubicación. Se registran solo el tiempo y el movimiento.' : 'Buscando señal de ubicación…'), { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 })
+      tell((current.resumed ? tr('Actividad retomada; puede faltar el tramo en que la app estuvo cerrada.') + ' ' : '') + tr('Registrando. Mantén esta pantalla abierta y encendida.'))
+    }, error => tell(error.code === 1 ? tr('Sin permiso de ubicación. Se registran solo el tiempo y el movimiento.') : tr('Buscando señal de ubicación…')), { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 })
     addEventListener('devicemotion', onMotion)
     stay()
   }
@@ -98,7 +98,7 @@ const Activity = (() => {
     await wrap(store('activities', 'readwrite').put(row))
     current = { ...row, points: [], begun: now.getTime() }
     chosen = null
-    tell('Buscando señal de ubicación…')
+    tell(tr('Buscando señal de ubicación…'))
     sense(); draw()
   }
   async function stop() {
@@ -108,7 +108,7 @@ const Activity = (() => {
     const { points, begun, resumed, ...row } = current
     await wrap(store('activities', 'readwrite').put({ ...row, ended: new Date().toISOString(), active: false }))
     current = null
-    tell('Actividad guardada en este dispositivo.')
+    tell(tr('Actividad guardada en este dispositivo.'))
     draw(); await sync()
   }
   async function resume() {
@@ -118,7 +118,7 @@ const Activity = (() => {
     // The index is saved after the chunk, so trust whichever is further.
     row.next = Math.max(row.next, ...chunks.map(c => c.idx + 1))
     current = { ...row, points: chunks.flatMap(c => c.body.points), begun: new Date(row.started).getTime(), resumed: true }
-    tell('Actividad retomada; puede faltar el tramo en que la app estuvo cerrada.')
+    tell(tr('Actividad retomada; puede faltar el tramo en que la app estuvo cerrada.'))
     sense()
   }
   async function sync() {
@@ -140,7 +140,7 @@ const Activity = (() => {
     } catch { /* kept locally and retried */ }
     syncing = false
     const waiting = await wrap(store('chunks').count())
-    by('sync').textContent = waiting ? `${waiting} bloques pendientes de subir. Siguen guardados en este dispositivo.` : ''
+    by('sync').textContent = waiting ? tr('{n} bloques pendientes de subir. Siguen guardados en este dispositivo.', { n: waiting }) : ''
     if (!by('activity').hidden) await list().catch(() => {})
   }
   async function list() {
@@ -148,8 +148,8 @@ const Activity = (() => {
     by('activities').replaceChildren(...rows.map(a => {
       const item = el('li'), row = el('div', undefined, 'row'), info = el('div', undefined, 'text')
       item.setAttribute('aria-current', a.id === chosen)
-      info.append(el('div', KINDS[a.kind]), el('div', new Date(a.started).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + (a.ended ? span(new Date(a.ended) - new Date(a.started)) : 'En curso')))
-      const view = el('button', 'Ver'), erase = el('button', 'Borrar', 'danger')
+      info.append(el('div', KINDS[a.kind]), el('div', new Date(a.started).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + (a.ended ? span(new Date(a.ended) - new Date(a.started)) : tr('En curso'))))
+      const view = el('button', tr('Ver')), erase = el('button', tr('Borrar'), 'danger')
       view.onclick = async () => {
         const full = await (await request('/v1/activities/' + a.id)).json()
         chosen = a.id
@@ -158,7 +158,7 @@ const Activity = (() => {
         by('activity-stats').scrollIntoView({ block: 'center' })
       }
       erase.disabled = !a.ended
-      erase.onclick = async () => { if (confirm('¿Borrar esta actividad y su recorrido? No se puede deshacer.')) { await request('/v1/activities/' + a.id, { method: 'DELETE' }); chosen = null; draw(); await list() } }
+      erase.onclick = async () => { if (confirm(tr('¿Borrar esta actividad y su recorrido? No se puede deshacer.'))) { await request('/v1/activities/' + a.id, { method: 'DELETE' }); chosen = null; draw(); await list() } }
       row.append(info, view, erase); item.append(row)
       return item
     }))
@@ -166,9 +166,9 @@ const Activity = (() => {
     by('activities').hidden = !rows.length
   }
   function figures(points, ms, motion) {
-    const d = distance(points), items = [['Tiempo', span(ms)], ['Distancia', points.length > 1 ? km(d) : '—'], ['Velocidad media', d > 20 ? (d / ms * 3600).toLocaleString('es', { maximumFractionDigits: 1 }) + ' km/h' : '—']]
-    if (motion?.length) items.push(['Movimiento medio', (motion.reduce((s, m) => s + m.rms, 0) / motion.length).toLocaleString('es', { maximumFractionDigits: 2 }) + ' m/s²'])
-    if (current) items.push(['Precisión', points.length ? '±' + Math.round(points[points.length - 1].accuracy) + ' m' : '—'])
+    const d = distance(points), items = [[tr('Tiempo'), span(ms)], [tr('Distancia'), points.length > 1 ? km(d) : '—'], [tr('Velocidad media'), d > 20 ? (d / ms * 3600).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' km/h' : '—']]
+    if (motion?.length) items.push([tr('Movimiento medio'), (motion.reduce((s, m) => s + m.rms, 0) / motion.length).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + ' m/s²'])
+    if (current) items.push([tr('Precisión'), points.length ? '±' + Math.round(points[points.length - 1].accuracy) + ' m' : '—'])
     by('activity-stats').replaceChildren(...items.map(([k, v]) => { const n = el('div'); n.append(el('dt', k), el('dd', v)); return n }))
     route(points)
   }
@@ -183,14 +183,14 @@ const Activity = (() => {
     request = api
     if (db) return
     db = await open()
-    by('activity-start').onclick = () => start().catch(e => tell('No se pudo iniciar: ' + e.message))
-    by('activity-stop').onclick = () => stop().catch(e => tell('No se pudo guardar: ' + e.message))
+    by('activity-start').onclick = () => start().catch(e => tell(tr('No se pudo iniciar: {error}', { error: e.message })))
+    by('activity-stop').onclick = () => stop().catch(e => tell(tr('No se pudo guardar: {error}', { error: e.message })))
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush().catch(() => {}); else stay() })
     addEventListener('online', sync)
     await resume(); draw()
     setInterval(() => { if (current && !by('activity').hidden) draw() }, 1000)
-    setInterval(() => flush().then(sync).catch(e => tell('No se pudo guardar en el dispositivo: ' + e.message)), 10000)
+    setInterval(() => flush().then(sync).catch(e => tell(tr('No se pudo guardar en el dispositivo: {error}', { error: e.message }))), 10000)
     sync()
   }
-  return { init, show: () => { draw(); list().catch(() => {}) } }
+  return { init, save: async () => { if (db) await flush() }, show: () => { draw(); list().catch(() => {}) } }
 })()

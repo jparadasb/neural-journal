@@ -3,46 +3,46 @@
 const Health = (() => {
   const hours = v => { const m = Math.round(v * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` }
   const time = v => { const m = ((Math.round(v * 60) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
-  const plain = (unit, digits = 0) => v => v.toLocaleString('es', { maximumFractionDigits: digits }) + (unit ? ' ' + unit : '')
+  const plain = (unit, digits = 0) => v => v.toLocaleString(LOCALE, { maximumFractionDigits: digits }) + (unit ? ' ' + unit : '')
   const GROUPS = [
-    ['Sueño y ánimo', 'sleep', [
-      ['sleep_asleep', 'Sueño', hours], ['sleep_start', 'Hora de dormirte', time], ['sleep_end', 'Hora de despertar', time],
-      ['mood', 'Ánimo registrado en Salud (−1 a 1)', plain('', 2)], ['wrist_temperature', 'Temperatura de la muñeca', plain('°C', 2)]]],
-    ['Actividad', 'move', [
-      ['steps', 'Pasos', plain('')], ['exercise', 'Ejercicio', plain('min')], ['active_energy', 'Energía activa', plain('kcal')],
-      ['basal_energy', 'Energía en reposo', plain('kcal')], ['stand_hours', 'Horas con algún rato de pie', plain('h', 1)], ['stand_time', 'Tiempo de pie', plain('min')],
-      ['flights', 'Pisos subidos', plain('', 1)], ['effort', 'Esfuerzo físico medio', plain('MET', 1)], ['cycling', 'Bicicleta', plain('km', 1)]]],
-    ['Corazón y respiración', 'heart', [
-      ['resting_heart_rate', 'Pulso en reposo', plain('lpm', 1)], ['walking_heart_rate', 'Pulso al caminar', plain('lpm', 1)], ['hrv', 'Variabilidad cardiaca', plain('ms', 1)],
-      ['recovery', 'Bajada del pulso 1 min tras ejercicio', plain('lpm', 1)], ['vo_max', 'Capacidad aeróbica (VO₂ máx.)', plain('', 1)],
-      ['respiratory_rate', 'Respiraciones por minuto', plain('', 1)], ['blood_oxygen', 'Oxígeno en sangre', plain('%', 1)],
-      ['systolic', 'Tensión sistólica', plain('mmHg')], ['diastolic', 'Tensión diastólica', plain('mmHg')],
-      ['afib_burden', 'Fibrilación auricular (estimación de Apple)', plain('%', 1)]]],
-    ['Forma de caminar', 'walk', [
-      ['walking_speed', 'Velocidad al caminar', plain('km/h', 2)], ['step_length', 'Longitud del paso', plain('cm', 1)], ['double_support', 'Tiempo con ambos pies apoyados', plain('%', 1)],
-      ['asymmetry', 'Asimetría al caminar', plain('%', 1)], ['steadiness', 'Estabilidad al caminar', plain('%', 1)],
-      ['stairs_up', 'Velocidad al subir escaleras', plain('m/s', 2)], ['stairs_down', 'Velocidad al bajar escaleras', plain('m/s', 2)]]],
-    ['Entorno, hábitos y cuerpo', 'world', [
-      ['daylight', 'Luz natural', plain('min')], ['noise', 'Ruido ambiental', plain('dB', 1)], ['headphones', 'Volumen de auriculares', plain('dB', 1)],
-      ['handwashing', 'Lavado de manos', plain('s')], ['mindful', 'Minutos de atención plena', plain('min')],
-      ['weight', 'Peso', plain('kg', 1)], ['body_fat', 'Grasa corporal', plain('%', 1)]]],
+    [tr('Sueño y ánimo'), 'sleep', [
+      ['sleep_asleep', tr('Sueño'), hours], ['sleep_start', tr('Hora de dormirte'), time], ['sleep_end', tr('Hora de despertar'), time],
+      ['mood', tr('Ánimo registrado en Salud (−1 a 1)'), plain('', 2)], ['wrist_temperature', tr('Temperatura de la muñeca'), plain('°C', 2)]]],
+    [tr('Actividad'), 'move', [
+      ['steps', tr('Pasos'), plain('')], ['exercise', tr('Ejercicio'), plain('min')], ['active_energy', tr('Energía activa'), plain('kcal')],
+      ['basal_energy', tr('Energía en reposo'), plain('kcal')], ['stand_hours', tr('Horas con algún rato de pie'), plain('h', 1)], ['stand_time', tr('Tiempo de pie'), plain('min')],
+      ['flights', tr('Pisos subidos'), plain('', 1)], ['effort', tr('Esfuerzo físico medio'), plain('MET', 1)], ['cycling', tr('Bicicleta'), plain('km', 1)]]],
+    [tr('Corazón y respiración'), 'heart', [
+      ['resting_heart_rate', tr('Pulso en reposo'), plain(tr('lpm'), 1)], ['walking_heart_rate', tr('Pulso al caminar'), plain(tr('lpm'), 1)], ['hrv', tr('Variabilidad cardiaca'), plain('ms', 1)],
+      ['recovery', tr('Bajada del pulso 1 min tras ejercicio'), plain(tr('lpm'), 1)], ['vo_max', tr('Capacidad aeróbica (VO₂ máx.)'), plain('', 1)],
+      ['respiratory_rate', tr('Respiraciones por minuto'), plain('', 1)], ['blood_oxygen', tr('Oxígeno en sangre'), plain('%', 1)],
+      ['systolic', tr('Tensión sistólica'), plain('mmHg')], ['diastolic', tr('Tensión diastólica'), plain('mmHg')],
+      ['afib_burden', tr('Fibrilación auricular (estimación de Apple)'), plain('%', 1)]]],
+    [tr('Forma de caminar'), 'walk', [
+      ['walking_speed', tr('Velocidad al caminar'), plain('km/h', 2)], ['step_length', tr('Longitud del paso'), plain('cm', 1)], ['double_support', tr('Tiempo con ambos pies apoyados'), plain('%', 1)],
+      ['asymmetry', tr('Asimetría al caminar'), plain('%', 1)], ['steadiness', tr('Estabilidad al caminar'), plain('%', 1)],
+      ['stairs_up', tr('Velocidad al subir escaleras'), plain('m/s', 2)], ['stairs_down', tr('Velocidad al bajar escaleras'), plain('m/s', 2)]]],
+    [tr('Entorno, hábitos y cuerpo'), 'world', [
+      ['daylight', tr('Luz natural'), plain('min')], ['noise', tr('Ruido ambiental'), plain('dB', 1)], ['headphones', tr('Volumen de auriculares'), plain('dB', 1)],
+      ['handwashing', tr('Lavado de manos'), plain('s')], ['mindful', tr('Minutos de atención plena'), plain('min')],
+      ['weight', tr('Peso'), plain('kg', 1)], ['body_fat', tr('Grasa corporal'), plain('%', 1)]]],
   ]
   const PANELS = GROUPS.flatMap(([, style, panels]) => panels.map(([key, title, format]) => ({ key, title, format, style })))
   // Daily totals start at zero and are drawn as bars. The rest are lines.
   const TOTALS = new Set(['steps', 'exercise', 'active_energy', 'basal_energy', 'stand_hours', 'stand_time', 'flights', 'cycling', 'daylight', 'handwashing', 'mindful'])
   const BARS = new Set([...TOTALS, 'sleep_asleep'])
-  const RANGES = [['7', 'S', '7 días'], ['30', 'M', '30 días'], ['182', '6 M', '6 meses'], ['365', 'A', '1 año'], ['0', 'Todo', 'Todo el historial']]
+  const RANGES = [['7', tr('S'), tr('7 días')], ['30', tr('M'), tr('30 días')], ['182', tr('6 M'), tr('6 meses')], ['365', tr('A'), tr('1 año')], ['0', tr('Todo'), tr('Todo el historial')]]
   const ENDPOINT = location.origin + '/v1/health/sync' // Open this page through the public address.
   const DAY = 864e5, stamp = d => Date.parse(d + 'T00:00:00Z')
-  const label = (t, options) => new Date(t).toLocaleDateString('es', { timeZone: 'UTC', ...options })
+  const label = (t, options) => new Date(t).toLocaleDateString(LOCALE, { timeZone: 'UTC', ...options })
   const local = d => d.toLocaleDateString('sv')
   const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return local(d) }
   let request, cache = null, chosen = '30', chart = null, open = null, sparks = []
 
   function day(t, short) {
     const gap = Math.round((stamp(ago(0)) - t) / DAY)
-    if (gap === 0) return 'Hoy'
-    if (gap === 1) return 'Ayer'
+    if (gap === 0) return tr('Hoy')
+    if (gap === 1) return tr('Ayer')
     return label(t, { day: 'numeric', month: short ? 'short' : 'long', ...(gap > 300 && { year: 'numeric' }) })
   }
   // Numbers stay large and their units small.
@@ -150,7 +150,7 @@ const Health = (() => {
     const [g, w, h] = area, { list, panel, span } = chart, color = theme(), bars = BARS.has(panel.key), tint = color('--' + panel.style)
     const values = list.filter(s => s.n).map(s => s.v)
     g.font = '12px system-ui'
-    if (!values.length) { g.fillStyle = color('--muted'); g.textAlign = 'center'; g.fillText('Sin datos en este periodo', w / 2, h / 2); return }
+    if (!values.length) { g.fillStyle = color('--muted'); g.textAlign = 'center'; g.fillText(tr('Sin datos en este periodo'), w / 2, h / 2); return }
     const timed = panel.format === hours || panel.format === time
     const ticks = scale(bars ? 0 : Math.min(...values), Math.max(...values), timed), low = ticks[0], high = ticks[ticks.length - 1]
     const right = w - Math.max(...ticks.map(v => g.measureText(panel.format(v)).width)) - 8, base = h - 24, slot = right / list.length
@@ -190,7 +190,7 @@ const Health = (() => {
     if (best < 0) return
     draw(best)
     const s = chart.list[best], tip = by('tip'), row = el('div')
-    row.append(el('b', chart.panel.format(s.v)), s.to - s.from > DAY ? ` media de ${s.n} ${s.n === 1 ? 'día' : 'días'}` : '')
+    row.append(el('b', chart.panel.format(s.v)), s.to - s.from > DAY ? ' ' + (s.n === 1 ? tr('media de 1 día') : tr('media de {n} días', { n: s.n })) : '')
     tip.replaceChildren(el('div', name(s, chart.span)), row)
     tip.hidden = false
     tip.style.left = Math.max(8, Math.min(e.clientX - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8)) + 'px'
@@ -225,9 +225,9 @@ const Health = (() => {
     const item = el('li'), link = el('a'), info = el('div', undefined, 'text'), clockwise = c.format === time
     const mark = icon(c.style); mark.style.color = `var(--${c.style})`
     link.href = '#salud/' + c.key
-    info.append(el('div', c.title), el('div', `Habitual: ${c.format(c.low)} a ${c.format(c.high)}`))
+    info.append(el('div', c.title), el('div', tr('Habitual: {low} a {high}', { low: c.format(c.low), high: c.format(c.high) })))
     const end = el('div', undefined, 'end'), now = el('strong', c.format(c.now)); now.style.color = 'var(--ink)'
-    end.append(now, el('div', c.now > c.high ? (clockwise ? '▲ Más tarde' : '▲ Por encima') : (clockwise ? '▼ Más temprano' : '▼ Por debajo')))
+    end.append(now, el('div', c.now > c.high ? (clockwise ? tr('▲ Más tarde') : tr('▲ Por encima')) : (clockwise ? tr('▼ Más temprano') : tr('▼ Por debajo'))))
     link.append(mark, info, end); item.append(link)
     return item
   }
@@ -266,10 +266,10 @@ const Health = (() => {
     by('health-change-rows').hidden = !out.length
     by('health-change-rows').replaceChildren(...out.map(changeRow))
     const same = all.filter(c => !outside(c)).map(c => c.title)
-    by('health-same').textContent = (out.length ? '' : 'Nada fuera de lo habitual. ') + (same.length ? 'Dentro de lo habitual: ' + same.join(', ') + '.' : '')
+    by('health-same').textContent = (out.length ? '' : tr('Nada fuera de lo habitual.') + ' ') + (same.length ? tr('Dentro de lo habitual: {list}.', { list: same.join(', ') }) : '')
     const sync = syncs.find(s => s.origin === 'sync'), old = syncs.find(s => s.origin === 'export')
-    by('health-sync').textContent = [sync && 'Último envío del iPhone: ' + new Date(sync.received).toLocaleString('es'), old && 'Historial importado: ' + new Date(old.received).toLocaleDateString('es')].filter(Boolean).join(' · ')
-    by('health-warning').textContent = sync?.report.error ? 'El último envío se rechazó: ' + sync.report.error : sync?.report.ignored?.length ? 'Datos recibidos que no se usan: ' + sync.report.ignored.join(', ') : ''
+    by('health-sync').textContent = [sync && tr('Último envío del iPhone: {date}', { date: new Date(sync.received).toLocaleString(LOCALE) }), old && tr('Historial importado: {date}', { date: new Date(old.received).toLocaleDateString(LOCALE) })].filter(Boolean).join(' · ')
+    by('health-warning').textContent = sync?.report.error ? tr('El último envío se rechazó: {error}', { error: tr(sync.report.error) }) : sync?.report.ignored?.length ? tr('Datos recibidos que no se usan: {list}', { list: sync.report.ignored.join(', ') }) : ''
     sparks = []
     by('health-groups').replaceChildren(...GROUPS.flatMap(([title, , panels]) => {
       const cards = panels.map(([key]) => card(PANELS.find(p => p.key === key), days)).filter(Boolean), grid = el('div', undefined, 'grid')
@@ -283,7 +283,7 @@ const Health = (() => {
   function table() {
     if (!by('health-days').open || !cache) return
     const { days } = cache, keys = Object.keys(days).sort().reverse(), shown = PANELS.filter(p => keys.some(d => typeof days[d][p.key] === 'number'))
-    by('health-head').replaceChildren(el('th', 'Día'), ...shown.map(p => el('th', p.title)))
+    by('health-head').replaceChildren(el('th', tr('Día')), ...shown.map(p => el('th', p.title)))
     by('health-rows').replaceChildren(...keys.map(d => {
       const row = el('tr'); row.append(el('td', d), ...shown.map(p => el('td', typeof days[d][p.key] === 'number' ? p.format(days[d][p.key]) : '—')))
       return row
@@ -300,18 +300,18 @@ const Health = (() => {
     const points = series(days, key), list = slots(points, span), today = stamp(ago(0))
     // Today's total is still growing, so it would lower the average.
     const counted = points.filter(p => p.t >= list[0].from && !(TOTALS.has(key) && p.t === today)), values = counted.map(p => p.v)
-    by('detail-label').textContent = values.length ? (panel.format === time ? 'Media' : 'Media diaria') : 'Sin datos en este periodo'
+    by('detail-label').textContent = values.length ? (panel.format === time ? tr('Media') : tr('Media diaria')) : tr('Sin datos en este periodo')
     figure(by('detail-value'), values.length ? panel.format(values.reduce((a, b) => a + b) / values.length) : '—')
-    by('detail-dates').textContent = label(list[0].from, { day: 'numeric', month: 'short', year: 'numeric' }) + ' – hoy'
+    by('detail-dates').textContent = tr('{date} – hoy', { date: label(list[0].from, { day: 'numeric', month: 'short', year: 'numeric' }) })
     const last = points[points.length - 1], usual = all.find(c => c.key === key), items = []
-    if (last) items.push(['Último · ' + day(last.t, true), panel.format(last.v)])
-    if (values.length) items.push([panel.format === time ? 'Más temprano' : 'Mínimo', panel.format(Math.min(...values))], [panel.format === time ? 'Más tarde' : 'Máximo', panel.format(Math.max(...values))])
-    if (usual) items.push(['Mediana de 14 días', panel.format(usual.now)], ['Habitual en el último año', panel.format(usual.low) + ' a ' + panel.format(usual.high)])
+    if (last) items.push([tr('Último · {date}', { date: day(last.t, true) }), panel.format(last.v)])
+    if (values.length) items.push([panel.format === time ? tr('Más temprano') : tr('Mínimo'), panel.format(Math.min(...values))], [panel.format === time ? tr('Más tarde') : tr('Máximo'), panel.format(Math.max(...values))])
+    if (usual) items.push([tr('Mediana de 14 días'), panel.format(usual.now)], [tr('Habitual en el último año'), tr('{low} a {high}', { low: panel.format(usual.low), high: panel.format(usual.high) })])
     by('detail-stats').replaceChildren(...items.map(([k, v]) => { const n = el('div'); n.append(el('dt', k), el('dd', v)); return n }))
     by('detail-rows').replaceChildren(...list.filter(s => s.n).reverse().map(s => { const row = el('tr'); row.append(el('td', name(s, span)), el('td', panel.format(s.v)), el('td', s.n)); return row }))
-    by('detail-pin').textContent = pins().includes(key) ? 'Quitar de Resumen' : 'Fijar en Resumen'
+    by('detail-pin').textContent = pins().includes(key) ? tr('Quitar de Resumen') : tr('Fijar en Resumen')
     const canvas = by('detail-plot')
-    canvas.setAttribute('aria-label', panel.title + ', ' + RANGES.find(r => r[0] === range)[2] + '. Los números están en Valores.')
+    canvas.setAttribute('aria-label', tr('{name}, {range}. Los números están en Valores.', { name: panel.title, range: RANGES.find(r => r[0] === range)[2] }))
     chart = { canvas, list, panel, span }
     draw()
   }
@@ -319,9 +319,9 @@ const Health = (() => {
   const METRICS = ['Step Count', 'Active Energy', 'Walking + Running Distance', 'Apple Exercise Time', 'Time in Daylight', 'Heart Rate', 'Resting Heart Rate', 'Heart Rate Variability', 'Respiratory Rate', 'Blood Oxygen Saturation', 'Apple Sleeping Wrist Temperature', 'Sleep Analysis',
     'Basal Energy Burned', 'Apple Stand Hour', 'Apple Stand Time', 'Flights Climbed', 'Cycling Distance', 'Physical Effort', 'Walking Heart Rate Average', 'VO2 Max', 'Atrial Fibrillation Burden', 'Blood Pressure', 'Walking Speed', 'Walking Step Length', 'Walking Double Support Percentage', 'Walking Asymmetry Percentage', 'Body Fat Percentage', 'Environmental Audio Exposure', 'Headphone Audio Exposure', 'Handwashing', 'Mindful Minutes']
   const AUTOMATIONS = [
-    ['Métricas y sueño', { name: 'Neural Journal Metrics', datatype: 'healthMetrics', format: 'json', metrics: METRICS.join(','), aggregatedata: 'true', interval: 'days', aggregatesleep: 'true' }],
-    ['Entrenamientos', { name: 'Neural Journal Workouts', datatype: 'workouts', format: 'json', includeroutes: 'false', includeworkoutmetadata: 'true' }],
-    ['Estado de ánimo', { name: 'Neural Journal Mood', datatype: 'stateOfMind', format: 'json' }],
+    [tr('Métricas y sueño'), { name: 'Neural Journal Metrics', datatype: 'healthMetrics', format: 'json', metrics: METRICS.join(','), aggregatedata: 'true', interval: 'days', aggregatesleep: 'true' }],
+    [tr('Entrenamientos'), { name: 'Neural Journal Workouts', datatype: 'workouts', format: 'json', includeroutes: 'false', includeworkoutmetadata: 'true' }],
+    [tr('Estado de ánimo'), { name: 'Neural Journal Mood', datatype: 'stateOfMind', format: 'json' }],
   ]
   function automation(options, headers) {
     // The app reads options in order and needs %20, not +, for spaces.
@@ -332,20 +332,20 @@ const Health = (() => {
     const headers = await (await request('/v1/health/setup')).json()
     const rows = []
     for (const [title, options] of AUTOMATIONS) {
-      const link = el('a', 'Crear automatización: ' + title, 'button'), row = el('p')
+      const link = el('a', tr('Crear automatización: {name}', { name: title }), 'button'), row = el('p')
       link.href = automation(options, headers); row.append(link); rows.push(row)
     }
-    rows.push(el('p', 'Si los enlaces no funcionan, copia los valores a mano:', 'muted'))
+    rows.push(el('p', tr('Si los enlaces no funcionan, copia los valores a mano:'), 'muted'))
     const add = (name, value) => {
-      const button = el('button', 'Copiar ' + name)
+      const button = el('button', tr('Copiar {name}', { name }))
       button.disabled = !value
       button.onclick = async () => {
-        try { await navigator.clipboard.writeText(value); by('health-copied').textContent = 'Copiado: ' + name } catch { by('health-copied').textContent = 'El navegador no permitió copiar.' }
+        try { await navigator.clipboard.writeText(value); by('health-copied').textContent = tr('Copiado: {name}', { name }) } catch { by('health-copied').textContent = tr('El navegador no permitió copiar.') }
       }
       const row = el('p'); row.append(button); rows.push(row)
     }
     add('URL', ENDPOINT)
-    for (const [name, value] of Object.entries(headers)) { add('nombre: ' + name, name); add('valor de ' + name, value) }
+    for (const [name, value] of Object.entries(headers)) { add(tr('nombre: {name}', { name }), name); add(tr('valor de {name}', { name }), value) }
     by('health-copy').replaceChildren(...rows)
   }
   function wire() {
@@ -358,13 +358,13 @@ const Health = (() => {
     by('detail-pin').onclick = () => {
       const now = pins(), next = now.includes(open) ? now.filter(k => k !== open) : [...now, open]
       try { localStorage.setItem('pinned', JSON.stringify(next)) } catch { return }
-      by('detail-pin').textContent = next.includes(open) ? 'Quitar de Resumen' : 'Fijar en Resumen'
+      by('detail-pin').textContent = next.includes(open) ? tr('Quitar de Resumen') : tr('Fijar en Resumen')
     }
     by('detail-plot').onpointermove = by('detail-plot').onpointerdown = point
     by('detail-plot').onpointerleave = by('detail-plot').onpointercancel = () => { by('tip').hidden = true; draw() }
     by('health-days').ontoggle = table
     by('health-erase').onclick = async () => {
-      if (!confirm('¿Borrar todos los datos de Salud del servidor? No se puede deshacer. Los de tu iPhone no cambian.')) return
+      if (!confirm(tr('¿Borrar todos los datos de Salud del servidor? No se puede deshacer. Los de tu iPhone no cambian.'))) return
       try { await request('/v1/health', { method: 'DELETE' }); cache = null; await browse() } catch (error) { failed(error) }
     }
   }

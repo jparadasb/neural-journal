@@ -23,6 +23,7 @@ FILES = {
     **{
         name: (name, kind)
         for name, kind in {
+            "i18n.js": "text/javascript",
             "portal.js": "text/javascript",
             "waves.js": "text/javascript",
             "activity.js": "text/javascript",
