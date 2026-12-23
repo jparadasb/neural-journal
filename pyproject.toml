@@ -1,6 +1,6 @@
 [project]
 name="neural-journal"
-version="0.1.0"
+version="0.2.0"
 description="Self-hosted journal for Muse 2 EEG, phone activity and Apple Health data"
 readme="README.md"
 license="MIT"
