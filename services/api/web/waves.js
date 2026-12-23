@@ -68,25 +68,31 @@ void main(){ gl_FragColor=vec4(color*glow*.75, 1.); }`
     }
     return re.map((v, i) => v * v + im[i] * im[i])
   }
-  // Returns the channels that are clipping, which are left out of the shares.
+  // Also rates each channel's contact. Clipping channels are left out of the shares.
   function analyse(data, names) {
-    const total = BANDS.map(() => 0), clipped = []
+    const total = BANDS.map(() => 0), contact = {}
     let used = 0
     for (const n of names) {
       const c = data[n]
       if (!c || c.v.length < SIZE) continue
       const x = Float64Array.from(c.v.slice(-SIZE))
-      if (c.unit === 'uV' && x.filter(v => Math.abs(v) > 990).length > SIZE * 0.01) { clipped.push(n); continue }
+      if (c.unit === 'uV' && x.filter(v => Math.abs(v) > 990).length > SIZE * 0.01) { contact[n] = 'bad'; continue }
       const mean = x.reduce((a, b) => a + b) / SIZE
       const power = fft(x.map((v, i) => (v - mean) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / SIZE))))
       const sums = BANDS.map(([, lo, hi]) => { let s = 0; for (let k = Math.ceil(lo * SIZE / RATE); k < hi * SIZE / RATE; k++) s += power[k]; return s })
       const all = sums.reduce((a, b) => a + b)
+      if (c.unit === 'uV') {
+        // RMS in microvolts. 0.375 is the mean square of the Hann window.
+        const rms = p => Math.sqrt(2 * p / (0.375 * SIZE * SIZE))
+        const mains = Math.max(...[50, 60].map(f => { const k = f * SIZE / RATE; return power[k - 1] + power[k] + power[k + 1] }))
+        contact[n] = rms(all) > 100 ? 'bad' : rms(all) > 40 || rms(mains) > 100 ? 'fair' : 'good'
+      }
       if (!(all > 0)) continue
       sums.forEach((s, i) => { total[i] += s / all }); used++
     }
     total.forEach((s, i) => { share[i] = used ? s / used : 0 })
     dirty = true
-    return { clipped, share: used ? [...share] : null }
+    return { contact, share: used ? [...share] : null }
   }
   function rest() { share.fill(0); dirty = true }
 

@@ -1,92 +1,200 @@
 'use strict'
-// Daily trends. Points are single days and the line is a seven-day average.
+// Cards with the latest value, and one page per measure with its history.
 const Health = (() => {
   const hours = v => { const m = Math.round(v * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` }
   const time = v => { const m = ((Math.round(v * 60) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
   const plain = (unit, digits = 0) => v => v.toLocaleString('es', { maximumFractionDigits: digits }) + (unit ? ' ' + unit : '')
   const GROUPS = [
-    ['Sueño y ánimo', [
+    ['Sueño y ánimo', 'sleep', [
       ['sleep_asleep', 'Sueño', hours], ['sleep_start', 'Hora de dormirte', time], ['sleep_end', 'Hora de despertar', time],
       ['mood', 'Ánimo registrado en Salud (−1 a 1)', plain('', 2)], ['wrist_temperature', 'Temperatura de la muñeca', plain('°C', 2)]]],
-    ['Actividad', [
+    ['Actividad', 'move', [
       ['steps', 'Pasos', plain('')], ['exercise', 'Ejercicio', plain('min')], ['active_energy', 'Energía activa', plain('kcal')],
       ['basal_energy', 'Energía en reposo', plain('kcal')], ['stand_hours', 'Horas con algún rato de pie', plain('h', 1)], ['stand_time', 'Tiempo de pie', plain('min')],
       ['flights', 'Pisos subidos', plain('', 1)], ['effort', 'Esfuerzo físico medio', plain('MET', 1)], ['cycling', 'Bicicleta', plain('km', 1)]]],
-    ['Corazón y respiración', [
+    ['Corazón y respiración', 'heart', [
       ['resting_heart_rate', 'Pulso en reposo', plain('lpm', 1)], ['walking_heart_rate', 'Pulso al caminar', plain('lpm', 1)], ['hrv', 'Variabilidad cardiaca', plain('ms', 1)],
       ['recovery', 'Bajada del pulso 1 min tras ejercicio', plain('lpm', 1)], ['vo_max', 'Capacidad aeróbica (VO₂ máx.)', plain('', 1)],
       ['respiratory_rate', 'Respiraciones por minuto', plain('', 1)], ['blood_oxygen', 'Oxígeno en sangre', plain('%', 1)],
       ['systolic', 'Tensión sistólica', plain('mmHg')], ['diastolic', 'Tensión diastólica', plain('mmHg')],
       ['afib_burden', 'Fibrilación auricular (estimación de Apple)', plain('%', 1)]]],
-    ['Forma de caminar', [
+    ['Forma de caminar', 'walk', [
       ['walking_speed', 'Velocidad al caminar', plain('km/h', 2)], ['step_length', 'Longitud del paso', plain('cm', 1)], ['double_support', 'Tiempo con ambos pies apoyados', plain('%', 1)],
       ['asymmetry', 'Asimetría al caminar', plain('%', 1)], ['steadiness', 'Estabilidad al caminar', plain('%', 1)],
       ['stairs_up', 'Velocidad al subir escaleras', plain('m/s', 2)], ['stairs_down', 'Velocidad al bajar escaleras', plain('m/s', 2)]]],
-    ['Entorno, hábitos y cuerpo', [
+    ['Entorno, hábitos y cuerpo', 'world', [
       ['daylight', 'Luz natural', plain('min')], ['noise', 'Ruido ambiental', plain('dB', 1)], ['headphones', 'Volumen de auriculares', plain('dB', 1)],
       ['handwashing', 'Lavado de manos', plain('s')], ['mindful', 'Minutos de atención plena', plain('min')],
       ['weight', 'Peso', plain('kg', 1)], ['body_fat', 'Grasa corporal', plain('%', 1)]]],
   ]
-  const PANELS = GROUPS.flatMap(g => g[1])
+  const PANELS = GROUPS.flatMap(([, style, panels]) => panels.map(([key, title, format]) => ({ key, title, format, style })))
+  // Daily totals start at zero and are drawn as bars. The rest are lines.
+  const TOTALS = new Set(['steps', 'exercise', 'active_energy', 'basal_energy', 'stand_hours', 'stand_time', 'flights', 'cycling', 'daylight', 'handwashing', 'mindful'])
+  const BARS = new Set([...TOTALS, 'sleep_asleep'])
+  const RANGES = [['7', 'S', '7 días'], ['30', 'M', '30 días'], ['182', '6 M', '6 meses'], ['365', 'A', '1 año'], ['0', 'Todo', 'Todo el historial']]
   const ENDPOINT = location.origin + '/v1/health/sync' // Open this page through the public address.
   const DAY = 864e5, stamp = d => Date.parse(d + 'T00:00:00Z')
   const label = (t, options) => new Date(t).toLocaleDateString('es', { timeZone: 'UTC', ...options })
-  const closed = new Set()
-  let charts = [], request
+  const local = d => d.toLocaleDateString('sv')
+  const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return local(d) }
+  let request, cache = null, chosen = '30', chart = null, open = null, sparks = []
 
-  function average(points) {
-    return points.map((p, i) => {
-      let sum = 0, n = 0
-      for (let j = i; j >= 0 && points[j].t > p.t - 7 * DAY; j--) { sum += points[j].v; n++ }
-      // Fewer than four days do not describe a week.
-      return { t: p.t, v: n > 3 ? sum / n : null }
-    })
+  function day(t, short) {
+    const gap = Math.round((stamp(ago(0)) - t) / DAY)
+    if (gap === 0) return 'Hoy'
+    if (gap === 1) return 'Ayer'
+    return label(t, { day: 'numeric', month: short ? 'short' : 'long', ...(gap > 300 && { year: 'numeric' }) })
   }
-  function draw(chart, hover) {
-    const { canvas, points, line, range, format } = chart
-    const css = getComputedStyle(document.documentElement), color = n => css.getPropertyValue(n).trim()
-    const ratio = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight, left = 78, base = h - 20
-    if (!w) return
+  // Numbers stay large and their units small.
+  function figure(node, text) {
+    node.replaceChildren(...text.split(/(\d[\d.,:]*)/).filter(Boolean).map(part => /\d/.test(part) || part === '−' || part === '-' ? document.createTextNode(part) : el('small', part)))
+    return node
+  }
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+    svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true'); use.setAttribute('href', '#i-' + name); svg.append(use)
+    return svg
+  }
+  const series = (days, key) => Object.keys(days).filter(d => typeof days[d][key] === 'number').sort().map(d => ({ t: stamp(d), v: days[d][key] }))
+  const theme = () => { const css = getComputedStyle(document.documentElement); return n => css.getPropertyValue(n).trim() }
+  function surface(canvas) {
+    const ratio = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight
+    if (!w) return null
     canvas.width = w * ratio; canvas.height = h * ratio
     const g = canvas.getContext('2d'); g.setTransform(ratio, 0, 0, ratio, 0, 0)
-    const values = points.map(p => p.v), low = Math.min(...values), high = Math.max(...values), pad = (high - low) * .08 || Math.abs(high) * .05 || 1
-    const x = chart.x = t => left + 6 + (t - range[0]) / Math.max(DAY, range[1] - range[0]) * (w - left - 14)
-    const y = v => 6 + (high + pad - v) / (high - low + 2 * pad) * (base - 10)
-    g.font = '11px system-ui'; g.lineWidth = 1; g.textBaseline = 'middle'; g.textAlign = 'right'
-    for (const v of high === low ? [high] : [low, (low + high) / 2, high]) {
-      g.strokeStyle = color('--line'); g.beginPath(); g.moveTo(left, y(v)); g.lineTo(w, y(v)); g.stroke()
-      g.fillStyle = color('--muted'); g.fillText(format(v), left - 6, y(v))
-    }
-    g.textBaseline = 'alphabetic'
-    const year = range[1] - range[0] > 300 * DAY ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' }
-    g.textAlign = 'left'; g.fillText(label(range[0], year), left, h - 4)
-    g.textAlign = 'right'; g.fillText(label(range[1], year), w - 2, h - 4)
-    g.fillStyle = color('--s1'); g.globalAlpha = points.length > 200 ? .3 : .5
-    for (const p of points) { g.beginPath(); g.arc(x(p.t), y(p.v), points.length > 200 ? 1.5 : 2.5, 0, 7); g.fill() }
-    g.globalAlpha = 1; g.strokeStyle = color('--s1'); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath()
-    let previous = null
-    for (const p of line) {
-      if (p.v === null) { previous = null; continue }
-      if (previous === null || p.t - previous > 7 * DAY) g.moveTo(x(p.t), y(p.v)); else g.lineTo(x(p.t), y(p.v))
-      previous = p.t
-    }
-    g.stroke()
-    if (hover !== undefined) {
-      g.strokeStyle = color('--muted'); g.lineWidth = 1; g.beginPath(); g.moveTo(x(points[hover].t), 0); g.lineTo(x(points[hover].t), base); g.stroke()
-      g.fillStyle = color('--s1'); g.beginPath(); g.arc(x(points[hover].t), y(points[hover].v), 4, 0, 7); g.fill()
+    return [g, w, h]
+  }
+  function column(g, x, y, w, base, r) {
+    r = Math.min(r, w / 2, Math.max(0, base - y))
+    g.beginPath(); g.moveTo(x, base); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y)
+    g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r); g.lineTo(x + w, base); g.fill()
+  }
+
+  // The last 14 days, ending at the most recent value.
+  function spark({ canvas, points, panel }) {
+    const area = surface(canvas), color = theme()
+    if (!area) return
+    const [g, w, h] = area, last = points[points.length - 1].t
+    const near = points.filter(p => p.t > last - 14 * DAY), slot = w / 14, x = p => w - ((last - p.t) / DAY + .5) * slot
+    const bars = BARS.has(panel.key), values = near.map(p => p.v), low = bars ? 0 : Math.min(...values), high = Math.max(...values)
+    const y = v => high === low ? h / 2 : 5 + (high - v) / (high - low) * (h - 10)
+    if (bars) near.forEach((p, i) => {
+      g.fillStyle = color(i === near.length - 1 ? '--' + panel.style : '--axis')
+      const top = high ? 2 + (1 - p.v / high) * (h - 3) : h - 1
+      column(g, x(p) - slot / 2 + 1, Math.min(top, h - 1), slot - 2, h, 2)
+    })
+    else {
+      g.strokeStyle = color('--axis'); g.lineWidth = 2; g.lineJoin = 'round'
+      g.beginPath(); near.forEach((p, i) => i ? g.lineTo(x(p), y(p.v)) : g.moveTo(x(p), y(p.v))); g.stroke()
+      const end = near[near.length - 1]
+      g.fillStyle = color('--' + panel.style); g.beginPath(); g.arc(x(end), y(end.v), 4, 0, 7); g.fill()
     }
   }
-  function point(chart, e) {
-    let best = 0
-    chart.points.forEach((p, i) => { if (Math.abs(chart.x(p.t) - e.offsetX) < Math.abs(chart.x(chart.points[best].t) - e.offsetX)) best = i })
-    draw(chart, best)
-    const p = chart.points[best], week = chart.line[best].v, tip = by('tip')
-    const row = (value, name) => { const n = el('div'); n.append(el('b', value), ' ' + name); return n }
-    tip.replaceChildren(el('div', label(p.t, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })), row(chart.format(p.v), 'ese día'))
-    if (week !== null) tip.append(row(chart.format(week), 'media de 7 días'))
+  function card(panel, days) {
+    const points = series(days, panel.key)
+    if (!points.length) return null
+    const last = points[points.length - 1], link = el('a', undefined, 'metric'), title = el('h3'), canvas = el('canvas')
+    link.href = '#salud/' + panel.key; link.style.setProperty('--c', `var(--${panel.style})`)
+    title.append(icon(panel.style), panel.title); canvas.setAttribute('aria-hidden', 'true')
+    link.append(title, el('div', day(last.t, true), 'when'), figure(el('div', undefined, 'value'), panel.format(last.v)), canvas)
+    sparks.push({ canvas, points, panel })
+    return link
+  }
+
+  // Slots of the chosen range. Longer ranges average the days in each slot.
+  function slots(points, span) {
+    const today = stamp(ago(0)), first = points.length ? points[0].t : today, list = []
+    const month = (t, n) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1) }
+    if (span === 7 || span === 30) for (let i = span - 1; i >= 0; i--) list.push({ from: today - i * DAY, to: today - (i - 1) * DAY })
+    else if (span === 182) for (let i = 25; i >= 0; i--) list.push({ from: today - (i * 7 + 6) * DAY, to: today - (i * 7 - 1) * DAY })
+    else {
+      const step = span === 0 && today - first > 3 * 365 * DAY ? 3 : 1
+      let from = span ? month(today, -11) : month(first, -(new Date(first).getUTCMonth() % step))
+      for (; from <= today; from = month(from, step)) list.push({ from, to: month(from, step) })
+    }
+    let i = 0
+    for (const s of list) {
+      while (i < points.length && points[i].t < s.from) i++
+      let sum = 0
+      for (s.n = 0; i < points.length && points[i].t < s.to; i++) { sum += points[i].v; s.n++ }
+      s.v = s.n ? sum / s.n : null
+    }
+    return list
+  }
+  function name(s, span) {
+    if (s.to - s.from <= DAY) return label(s.from, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })
+    if (span === 182) return label(s.from, { day: 'numeric', month: 'short' }) + ' – ' + label(s.to - DAY, { day: 'numeric', month: 'short', year: 'numeric' })
+    const last = label(s.to - DAY, { month: 'long', year: 'numeric' })
+    return s.to - s.from > 32 * DAY ? label(s.from, { month: 'short' }) + ' – ' + last : last
+  }
+  function tick(s, i, span) {
+    if (span === 7) return label(s.from, { weekday: 'short' })
+    const d = new Date(s.from)
+    if (span === 30) return i % 7 === 1 ? label(s.from, { day: 'numeric', month: 'short' }) : ''
+    if (span === 182) return d.getUTCDate() <= 7 ? label(s.from, { month: 'short' }) : ''
+    if (span === 365) return label(s.from, { month: 'short' })
+    return d.getUTCMonth() === 0 ? String(d.getUTCFullYear()) : ''
+  }
+  function scale(low, high, timed) {
+    const raw = (high - low) / 3 || Math.abs(high) / 3 || 1, unit = 10 ** Math.floor(Math.log10(raw))
+    const steps = timed ? [.25, .5, 1, 2, 3, 4, 6, 12] : [1, 2, 5, 10].map(n => n * unit)
+    const step = steps.find(n => n >= raw) || raw
+    const from = Math.floor(low / step + 1e-9) * step, ticks = []
+    for (let i = 0; i < 9; i++) { ticks.push(Number((from + i * step).toPrecision(12))); if (ticks[i] >= high - 1e-9) break }
+    if (ticks.length < 2) ticks.push(from + step)
+    return ticks
+  }
+  function draw(hover) {
+    const area = chart && surface(chart.canvas)
+    if (!area) return
+    const [g, w, h] = area, { list, panel, span } = chart, color = theme(), bars = BARS.has(panel.key), tint = color('--' + panel.style)
+    const values = list.filter(s => s.n).map(s => s.v)
+    g.font = '12px system-ui'
+    if (!values.length) { g.fillStyle = color('--muted'); g.textAlign = 'center'; g.fillText('Sin datos en este periodo', w / 2, h / 2); return }
+    const timed = panel.format === hours || panel.format === time
+    const ticks = scale(bars ? 0 : Math.min(...values), Math.max(...values), timed), low = ticks[0], high = ticks[ticks.length - 1]
+    const right = w - Math.max(...ticks.map(v => g.measureText(panel.format(v)).width)) - 8, base = h - 24, slot = right / list.length
+    const y = v => 8 + (high - v) / (high - low) * (base - 8), x = chart.x = i => (i + .5) * slot
+    g.lineWidth = 1; g.textAlign = 'left'; g.textBaseline = 'middle'
+    for (const v of ticks) {
+      g.strokeStyle = color('--line'); g.beginPath(); g.moveTo(0, y(v)); g.lineTo(right, y(v)); g.stroke()
+      g.fillStyle = color('--muted'); g.fillText(panel.format(v), right + 8, y(v))
+    }
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic'
+    let free = 0
+    list.forEach((s, i) => {
+      const text = tick(s, i, span), half = g.measureText(text).width / 2, at = Math.max(half, Math.min(x(i), right - half))
+      if (text && at - half >= free) { g.fillText(text, at, h - 5); free = at + half + 6 }
+    })
+    if (hover !== undefined) { g.strokeStyle = color('--muted'); g.beginPath(); g.moveTo(x(hover), 4); g.lineTo(x(hover), base); g.stroke() }
+    if (bars) {
+      const wide = Math.max(1, Math.min(24, slot - 2))
+      list.forEach((s, i) => { if (!s.n) return; g.globalAlpha = hover === undefined || hover === i ? 1 : .45; g.fillStyle = tint; column(g, x(i) - wide / 2, y(s.v), wide, base, 4) })
+      g.globalAlpha = 1
+      return
+    }
+    g.strokeStyle = tint; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath()
+    let last = null
+    list.forEach((s, i) => { if (!s.n) return; if (last === null || i - last > 3) g.moveTo(x(i), y(s.v)); else g.lineTo(x(i), y(s.v)); last = i })
+    g.stroke()
+    list.forEach((s, i) => {
+      if (!s.n) return
+      g.beginPath(); g.arc(x(i), y(s.v), i === hover ? 6 : 4, 0, 7)
+      g.fillStyle = tint; g.fill(); g.strokeStyle = color('--surface'); g.lineWidth = 2; g.stroke()
+    })
+  }
+  function point(e) {
+    if (!chart?.x) return
+    let best = -1
+    chart.list.forEach((s, i) => { if (s.n && (best < 0 || Math.abs(chart.x(i) - e.offsetX) < Math.abs(chart.x(best) - e.offsetX))) best = i })
+    if (best < 0) return
+    draw(best)
+    const s = chart.list[best], tip = by('tip'), row = el('div')
+    row.append(el('b', chart.panel.format(s.v)), s.to - s.from > DAY ? ` media de ${s.n} ${s.n === 1 ? 'día' : 'días'}` : '')
+    tip.replaceChildren(el('div', name(s, chart.span)), row)
     tip.hidden = false
-    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'
-    tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + 'px'
+    tip.style.left = Math.max(8, Math.min(e.clientX - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8)) + 'px'
+    tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 24) + 'px'
   }
   // Compare the 14-day median with every 14-day median of the previous year.
   // Medians keep one odd day, such as a nap, from moving the result.
@@ -100,7 +208,7 @@ const Health = (() => {
       return (found[(found.length - 1) >> 1] + found[found.length >> 1]) / 2
     }
     const found = []
-    for (const [key, title, format] of PANELS) {
+    for (const { key, title, format, style } of PANELS) {
       const values = new Map(Object.entries(days).filter(([, d]) => typeof d[key] === 'number').map(([d, v]) => [stamp(d), v[key]]))
       const now = median(values, end - DAY) // Today is not complete.
       const past = []
@@ -108,65 +216,104 @@ const Health = (() => {
       if (now === null || past.length < 90) continue
       past.sort((a, b) => a - b)
       const at = q => past[Math.round(q * (past.length - 1))]
-      found.push({ title, format, now, low: at(.05), middle: at(.5), high: at(.95) })
+      found.push({ key, title, format, style, now, low: at(.05), middle: at(.5), high: at(.95) })
     }
     return found
   }
-  function compare(days, today) {
-    const all = changes(days, today), out = all.filter(c => c.now < c.low || c.now > c.high)
-    by('health-change').hidden = !all.length
-    by('health-change-rows').replaceChildren(...out.map(c => {
-      const row = el('tr')
-      row.append(el('td', c.title), el('td', c.format(c.now)), el('td', c.format(c.low) + ' a ' + c.format(c.high)), el('td', c.now > c.high ? (c.format === time ? '▲ Más tarde' : '▲ Por encima') : (c.format === time ? '▼ Más temprano' : '▼ Por debajo')))
-      return row
-    }))
-    const same = all.filter(c => !out.includes(c)).map(c => c.title)
-    by('health-same').textContent = (out.length ? '' : 'Nada fuera de lo habitual. ') + (same.length ? 'Dentro de lo habitual: ' + same.join(', ') + '.' : '')
+  const outside = c => c.now < c.low || c.now > c.high
+  function changeRow(c) {
+    const item = el('li'), link = el('a'), info = el('div', undefined, 'text'), clockwise = c.format === time
+    const mark = icon(c.style); mark.style.color = `var(--${c.style})`
+    link.href = '#salud/' + c.key
+    info.append(el('div', c.title), el('div', `Habitual: ${c.format(c.low)} a ${c.format(c.high)}`))
+    const end = el('div', undefined, 'end'), now = el('strong', c.format(c.now)); now.style.color = 'var(--ink)'
+    end.append(now, el('div', c.now > c.high ? (clockwise ? '▲ Más tarde' : '▲ Por encima') : (clockwise ? '▼ Más temprano' : '▼ Por debajo')))
+    link.append(mark, info, end); item.append(link)
+    return item
   }
-  async function load() {
-    const span = Number(by('health-range').value)
-    const ago = n => new Date(Date.now() - n * DAY).toLocaleDateString('sv')
-    const from = span ? ago(span) : '1970-01-01', since = span ? ago(Math.max(span, 385)) : from
-    const { days, events, syncs } = await (await request('/v1/health?since=' + since)).json()
+  // One year is enough for every page except the full history.
+  async function load(all) {
+    if (cache && Date.now() - cache.at < 60000 && (cache.all || !all)) return cache
+    const { days, events, syncs } = await (await request('/v1/health' + (all ? '' : '?since=' + ago(385)))).json()
     const moods = {}
-    for (const e of events) if (e.kind === 'mood') (moods[new Date(e.started).toLocaleDateString('sv')] ||= []).push(e.valence)
+    for (const e of events) if (e.kind === 'mood') (moods[local(new Date(e.started))] ||= []).push(e.valence)
     for (const [d, list] of Object.entries(moods)) (days[d] ||= {}).mood = list.reduce((a, b) => a + b) / list.length
-    compare(days, ago(0))
-    const keys = Object.keys(days).filter(d => d >= from).sort()
+    return cache = { at: Date.now(), all, days, syncs, changes: changes(days, ago(0)) }
+  }
+  function pins() {
+    try { const saved = JSON.parse(localStorage.getItem('pinned')); if (Array.isArray(saved)) return saved } catch { /* use the defaults */ }
+    return ['sleep_asleep', 'resting_heart_rate', 'hrv', 'steps', 'exercise', 'respiratory_rate']
+  }
+  async function summary() {
+    const { days, changes: all } = await load()
+    if (by('summary-view').hidden) return
+    sparks = []
+    const cards = pins().map(key => PANELS.find(p => p.key === key)).filter(Boolean).map(p => card(p, days)).filter(Boolean)
+    by('pinned').replaceChildren(...cards)
+    by('no-pinned').hidden = cards.length > 0
+    const out = all.filter(outside)
+    by('highlights').hidden = !out.length
+    by('highlight-rows').replaceChildren(...out.slice(0, 4).map(changeRow))
+    sparks.forEach(spark)
+  }
+  async function browse() {
+    const { days, syncs, changes: all } = await load()
+    if (by('health').hidden) return
+    const keys = Object.keys(days).sort(), out = all.filter(outside)
     by('no-health').hidden = keys.length > 0
     by('health-days').hidden = !keys.length
+    by('health-change').hidden = !all.length
+    by('health-change-rows').hidden = !out.length
+    by('health-change-rows').replaceChildren(...out.map(changeRow))
+    const same = all.filter(c => !outside(c)).map(c => c.title)
+    by('health-same').textContent = (out.length ? '' : 'Nada fuera de lo habitual. ') + (same.length ? 'Dentro de lo habitual: ' + same.join(', ') + '.' : '')
     const sync = syncs.find(s => s.origin === 'sync'), old = syncs.find(s => s.origin === 'export')
     by('health-sync').textContent = [sync && 'Último envío del iPhone: ' + new Date(sync.received).toLocaleString('es'), old && 'Historial importado: ' + new Date(old.received).toLocaleDateString('es')].filter(Boolean).join(' · ')
     by('health-warning').textContent = sync?.report.error ? 'El último envío se rechazó: ' + sync.report.error : sync?.report.ignored?.length ? 'Datos recibidos que no se usan: ' + sync.report.ignored.join(', ') : ''
-    const range = keys.length ? [stamp(keys[0]), stamp(keys[keys.length - 1])] : [0, 1]
-    by('health-plots').replaceChildren()
-    charts = []
-    for (const [name, panels] of GROUPS) {
-      const group = el('details'), grid = el('div', undefined, 'plots')
-      for (const [key, title, format] of panels) {
-        const points = keys.filter(d => typeof days[d][key] === 'number').map(d => ({ t: stamp(d), v: days[d][key] }))
-        if (!points.length) continue
-        const card = el('section', undefined, 'card trend'), canvas = el('canvas')
-        canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', title + '. Valores en la tabla de días.')
-        card.append(el('h2', title), canvas); grid.append(card)
-        const chart = { key, title, format, points, line: average(points), range, canvas }
-        canvas.onpointermove = e => point(chart, e)
-        canvas.onpointerleave = () => { by('tip').hidden = true; draw(chart) }
-        charts.push(chart)
-      }
-      if (!grid.children.length) continue
-      group.append(el('summary', name), grid)
-      group.open = !closed.has(name)
-      // A closed group has no width, so its charts are drawn when it opens.
-      group.ontoggle = () => { closed[group.open ? 'delete' : 'add'](name); if (group.open) redraw() }
-      by('health-plots').append(group)
-    }
-    charts.forEach(c => draw(c))
-    by('health-head').replaceChildren(el('th', 'Día'), ...charts.map(c => el('th', c.title)))
-    by('health-rows').replaceChildren(...keys.reverse().slice(0, 400).map(d => {
-      const row = el('tr'); row.append(el('td', d), ...charts.map(c => el('td', typeof days[d][c.key] === 'number' ? c.format(days[d][c.key]) : '—')))
+    sparks = []
+    by('health-groups').replaceChildren(...GROUPS.flatMap(([title, , panels]) => {
+      const cards = panels.map(([key]) => card(PANELS.find(p => p.key === key), days)).filter(Boolean), grid = el('div', undefined, 'grid')
+      grid.append(...cards)
+      return cards.length ? [el('h2', title), grid] : []
+    }))
+    sparks.forEach(spark)
+    table()
+  }
+  // Built only when opened: it holds thousands of cells.
+  function table() {
+    if (!by('health-days').open || !cache) return
+    const { days } = cache, keys = Object.keys(days).sort().reverse(), shown = PANELS.filter(p => keys.some(d => typeof days[d][p.key] === 'number'))
+    by('health-head').replaceChildren(el('th', 'Día'), ...shown.map(p => el('th', p.title)))
+    by('health-rows').replaceChildren(...keys.map(d => {
+      const row = el('tr'); row.append(el('td', d), ...shown.map(p => el('td', typeof days[d][p.key] === 'number' ? p.format(days[d][p.key]) : '—')))
       return row
     }))
+  }
+  async function detail(key) {
+    const panel = PANELS.find(p => p.key === key)
+    if (!panel) { location.replace('#salud'); return }
+    open = key
+    by('title').textContent = panel.title
+    for (const b of by('detail-range').children) b.setAttribute('aria-pressed', b.dataset.range === chosen)
+    const range = chosen, span = Number(range), { days, changes: all } = await load(span === 0)
+    if (by('health-detail').hidden || open !== key || chosen !== range) return
+    const points = series(days, key), list = slots(points, span), today = stamp(ago(0))
+    // Today's total is still growing, so it would lower the average.
+    const counted = points.filter(p => p.t >= list[0].from && !(TOTALS.has(key) && p.t === today)), values = counted.map(p => p.v)
+    by('detail-label').textContent = values.length ? (panel.format === time ? 'Media' : 'Media diaria') : 'Sin datos en este periodo'
+    figure(by('detail-value'), values.length ? panel.format(values.reduce((a, b) => a + b) / values.length) : '—')
+    by('detail-dates').textContent = label(list[0].from, { day: 'numeric', month: 'short', year: 'numeric' }) + ' – hoy'
+    const last = points[points.length - 1], usual = all.find(c => c.key === key), items = []
+    if (last) items.push(['Último · ' + day(last.t, true), panel.format(last.v)])
+    if (values.length) items.push([panel.format === time ? 'Más temprano' : 'Mínimo', panel.format(Math.min(...values))], [panel.format === time ? 'Más tarde' : 'Máximo', panel.format(Math.max(...values))])
+    if (usual) items.push(['Mediana de 14 días', panel.format(usual.now)], ['Habitual en el último año', panel.format(usual.low) + ' a ' + panel.format(usual.high)])
+    by('detail-stats').replaceChildren(...items.map(([k, v]) => { const n = el('div'); n.append(el('dt', k), el('dd', v)); return n }))
+    by('detail-rows').replaceChildren(...list.filter(s => s.n).reverse().map(s => { const row = el('tr'); row.append(el('td', name(s, span)), el('td', panel.format(s.v)), el('td', s.n)); return row }))
+    by('detail-pin').textContent = pins().includes(key) ? 'Quitar de Resumen' : 'Fijar en Resumen'
+    const canvas = by('detail-plot')
+    canvas.setAttribute('aria-label', panel.title + ', ' + RANGES.find(r => r[0] === range)[2] + '. Los números están en Valores.')
+    chart = { canvas, list, panel, span }
+    draw()
   }
   // Names must match the app's metric list exactly.
   const METRICS = ['Step Count', 'Active Energy', 'Walking + Running Distance', 'Apple Exercise Time', 'Time in Daylight', 'Heart Rate', 'Resting Heart Rate', 'Heart Rate Variability', 'Respiratory Rate', 'Blood Oxygen Saturation', 'Apple Sleeping Wrist Temperature', 'Sleep Analysis',
@@ -203,14 +350,33 @@ const Health = (() => {
   }
   function wire() {
     by('health-setup').onclick = () => setup().catch(failed)
-    by('health-range').onchange = () => load().catch(failed)
+    by('detail-range').append(...RANGES.map(([range, short, title]) => {
+      const button = el('button', short); button.dataset.range = range; button.setAttribute('aria-label', title)
+      button.onclick = () => { chosen = range; detail(open).catch(failed) }
+      return button
+    }))
+    by('detail-pin').onclick = () => {
+      const now = pins(), next = now.includes(open) ? now.filter(k => k !== open) : [...now, open]
+      try { localStorage.setItem('pinned', JSON.stringify(next)) } catch { return }
+      by('detail-pin').textContent = next.includes(open) ? 'Quitar de Resumen' : 'Fijar en Resumen'
+    }
+    by('detail-plot').onpointermove = by('detail-plot').onpointerdown = point
+    by('detail-plot').onpointerleave = by('detail-plot').onpointercancel = () => { by('tip').hidden = true; draw() }
+    by('health-days').ontoggle = table
     by('health-erase').onclick = async () => {
       if (!confirm('¿Borrar todos los datos de Salud del servidor? No se puede deshacer. Los de tu iPhone no cambian.')) return
-      try { await request('/v1/health', { method: 'DELETE' }); await load() } catch (error) { failed(error) }
+      try { await request('/v1/health', { method: 'DELETE' }); cache = null; await browse() } catch (error) { failed(error) }
     }
   }
-  const redraw = () => { if (!by('health').hidden) charts.forEach(c => draw(c)) }
+  const redraw = () => {
+    if (!by('health').hidden || !by('summary-view').hidden) sparks.forEach(spark)
+    if (!by('health-detail').hidden) draw()
+  }
   addEventListener('resize', redraw)
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw)
-  return { show: api => { if (!request) wire(); request = api; return load() } }
+  const ready = api => { if (!request) { request = api; wire() } }
+  return {
+    summary: api => { ready(api); return summary() },
+    show: (api, key) => { ready(api); chart = null; return key ? detail(key) : browse() },
+  }
 })()

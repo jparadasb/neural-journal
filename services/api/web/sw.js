@@ -1,6 +1,6 @@
 // Keeps the interface available offline so activity recording can continue.
 // API responses hold health and location data and are never cached here.
-const CACHE = 'shell-v7'
+const CACHE = 'shell-v8'
 const SHELL = ['/', '/portal.js', '/waves.js', '/activity.js', '/health.js', '/app.webmanifest', '/icon-192.png', '/icon-512.png']
 const usable = r => r.ok && !r.redirected && r.type === 'basic'
 self.addEventListener('install', e => {

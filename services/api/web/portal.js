@@ -17,7 +17,7 @@ const EEG = GROUPS[0][1].flat()
 const LEFT = 62, BOTTOM = 18, PAGE = 75, KEEP_MS = 40000
 const plots = []
 let token = sessionStorage.getItem('token') || ''
-let mode = 'live', data = {}, range = [0, 1], hover = null, dirty = true
+let mode = 'summary', data = {}, range = [0, 1], hover = null, dirty = true
 let stream = null, live = null, session = null, offset = 0, request = 0
 
 const number = v => Math.abs(v) >= 1e4 ? Math.round(v).toLocaleString('es') : Number(v.toPrecision(4)).toLocaleString('es')
@@ -213,7 +213,7 @@ function expired() {
 // Board ---------------------------------------------------------------------
 let board = null, asked = null
 async function poll() {
-  if (mode !== 'live' || by('app').hidden || document.hidden) return
+  if ((mode !== 'live' && mode !== 'summary') || by('app').hidden || document.hidden) return
   try { board = (await (await api('/v1/status')).json()).find(g => g.id !== 'simulator') || null } catch { return }
   const s = board?.state || {}, online = board && board.age < 12
   if (asked && (Date.now() - asked.at > 15000 || (asked.action === 'start') === !!s.streaming)) asked = null
@@ -235,7 +235,7 @@ async function order(action) {
   try { await api('/v1/control', { method: 'POST', body: JSON.stringify({ gateway: board.id, action }) }) }
   catch (error) { asked = null; if (error.message !== 'auth') by('board-help').textContent = 'La placa no está disponible.' }
 }
-by('record').onclick = () => order('start')
+by('record').onclick = () => { order('start'); location.hash = '#vivo' }
 by('halt').onclick = () => order('stop')
 setInterval(poll, 1500)
 
@@ -247,12 +247,31 @@ const levels = Waves.BANDS.map(([name, , , color]) => {
   item.append(name + ' ', value); by('bands').append(item)
   return value
 })
-let clipped = []
+// Ordered as worn, from the left ear to the right ear.
+const PLACES = { TP9: 'Oreja izq.', AF7: 'Frente izq.', AF8: 'Frente der.', TP10: 'Oreja der.' }
+const LEVELS = { good: ['✓', 'Bueno'], fair: ['!', 'Regular'], bad: ['✕', 'Malo'], none: ['–', 'Sin datos'] }
+const sensors = Object.entries(PLACES).map(([name, place]) => {
+  const item = el('li'), mark = el('span', '–', 'mark'), level = el('b', 'Sin datos')
+  mark.setAttribute('aria-hidden', 'true')
+  item.append(mark, level, el('span', place, 'place')); by('contact').append(item)
+  return { name, item, mark, level, recent: [] }
+})
+// The middle of the last five readings, so one blink does not change the mark.
+function touch(contact) {
+  const rank = ['good', 'fair', 'bad']
+  for (const s of sensors) {
+    const now = contact[s.name]
+    s.recent = now ? [...s.recent, rank.indexOf(now)].slice(-5) : []
+    const level = now ? rank[middle(s.recent)] : 'none'
+    s.item.dataset.level = level
+    s.mark.textContent = LEVELS[level][0]; s.level.textContent = LEVELS[level][1]
+  }
+}
 function feel() {
   if (mode !== 'live' || by('app').hidden) return
   const fresh = live && !live.final && Date.now() - live.at < 3000
-  const result = fresh ? Waves.analyse(data, EEG) : (Waves.rest(), { clipped: [], share: null })
-  clipped = result.clipped
+  const result = fresh ? Waves.analyse(data, EEG) : (Waves.rest(), { contact: {}, share: null })
+  touch(result.contact)
   levels.forEach((n, i) => { n.textContent = result.share ? Math.round(result.share[i] * 100) + ' %' : '—' })
 }
 setInterval(feel, 500)
@@ -326,22 +345,43 @@ function follow() {
 const middle = v => [...v].sort((a, b) => a - b)[v.length >> 1]
 
 // History -------------------------------------------------------------------
-async function sessions() {
-  const list = await (await api('/v1/overview')).json()
+const lasted = s => {
+  const seconds = s.last_received ? (new Date(s.last_received) - new Date(s.created)) / 1000 : 0
+  return seconds >= 90 ? Math.round(seconds / 60) + ' min' : Math.round(seconds) + ' s'
+}
+const when = (s, options) => new Date(s.created).toLocaleString('es', options)
+function sessionRow(s, dated) {
+  const item = el('li'), link = el(s.batches ? 'a' : 'div', undefined, s.batches ? '' : 'row'), info = el('div', undefined, 'text')
+  if (s.batches) link.href = '#sesiones/' + s.id
+  const notes = [s.source === 'muse_ble' ? 'Muse' : 'Sintético', !s.closed && 'Abierta', s.batches_with_gaps && s.batches_with_gaps + (s.batches_with_gaps === 1 ? ' lote con avisos' : ' lotes con avisos')]
+  info.append(el('div', when(s, { ...(dated && { weekday: 'long', day: 'numeric', month: 'long' }), hour: '2-digit', minute: '2-digit' })), el('div', notes.filter(Boolean).join(' · ')))
+  link.append(info, el('div', lasted(s), 'end')); item.append(link)
+  return item
+}
+async function overview() { return (await api('/v1/overview')).json() }
+async function sessions(id) {
+  const ticket = ++request, list = await overview()
+  if (ticket !== request) return
+  if (id) {
+    session = list.find(s => s.id === id && s.batches)
+    if (!session) { location.replace('#sesiones'); return }
+    by('title').textContent = when(session, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    offset = 0
+    return load()
+  }
   by('empty').hidden = list.length > 0
-  by('sessions').replaceChildren(...list.map(s => {
-    const row = el('tr')
-    row.dataset.id = s.id
-    const seconds = s.last_received ? (new Date(s.last_received) - new Date(s.created)) / 1000 : 0
-    const span = seconds >= 90 ? Math.round(seconds / 60) + ' min' : Math.round(seconds) + ' s'
-    for (const v of [new Date(s.created).toLocaleString('es'), s.source === 'muse_ble' ? 'Muse' : 'Sintético', s.closed ? 'Cerrada' : 'Abierta', span, s.batches, s.batches_with_gaps]) row.append(el('td', v))
-    const cell = el('td'), button = el('button', 'Ver')
-    button.disabled = !s.batches
-    button.onclick = () => { session = s; offset = 0; load().catch(failed) }
-    cell.append(button); row.append(cell)
-    return row
-  }))
-  return list
+  const days = new Map()
+  for (const s of list) {
+    const day = when(s, { weekday: 'long', day: 'numeric', month: 'long' })
+    if (!days.has(day)) days.set(day, el('ul', undefined, 'list'))
+    days.get(day).append(sessionRow(s))
+  }
+  by('sessions').replaceChildren(...[...days].flatMap(([day, rows]) => [el('h2', day[0].toUpperCase() + day.slice(1)), rows]))
+}
+async function recent() {
+  const real = (await overview()).filter(s => s.batches && s.source === 'muse_ble')
+  by('recent').hidden = !real.length
+  by('recent-rows').replaceChildren(...real.slice(0, 1).map(s => sessionRow(s, true)))
 }
 async function load() {
   const ticket = ++request
@@ -358,7 +398,6 @@ async function load() {
   by('position').value = offset
   by('prev').disabled = offset === 0
   by('next').disabled = offset + PAGE >= session.batches
-  for (const row of by('sessions').children) row.setAttribute('aria-current', row.dataset.id === session.id)
   stats([['Tramo', `${clock(range[0], 0)} – ${clock(range[1], 0)}`], ['Lotes', `${offset + 1}–${offset + batches.length} de ${session.batches}`], ['Lotes con avisos', gapCount(batches)], ['Paquetes sin decodificar', batches.reduce((n, b) => n + b.skipped, 0)]])
   say('')
   by('plots').style.opacity = 1
@@ -380,35 +419,46 @@ by('csv').onclick = async () => {
   by('csv').disabled = false
 }
 
-function show(next) {
+const ROUTES = { resumen: ['summary', 'Resumen'], vivo: ['live', 'En vivo'], sesiones: ['history', 'Sesiones'], actividad: ['activity', 'Actividad'], salud: ['health', 'Salud'] }
+function show(next, item) {
+  const [hash, [, title]] = Object.entries(ROUTES).find(([, r]) => r[0] === next)
   mode = next
   request++
-  data = {}; range = [0, 1]; dirty = true
+  data = {}; range = [0, 1]; hover = null; dirty = true
+  by('tip').hidden = true
   by('plots').style.opacity = 1
-  by('tab-live').setAttribute('aria-pressed', next === 'live')
-  by('tab-history').setAttribute('aria-pressed', next === 'history')
-  by('history').hidden = next !== 'history'
-  by('tab-activity').setAttribute('aria-pressed', next === 'activity')
-  by('tab-health').setAttribute('aria-pressed', next === 'health')
+  for (const [name] of Object.values(ROUTES)) {
+    if (name === next) by('tab-' + name).setAttribute('aria-current', 'page'); else by('tab-' + name).removeAttribute('aria-current')
+  }
+  by('title').textContent = title
+  by('back').hidden = !item
+  by('back').href = '#' + hash; by('back').textContent = '‹ ' + title
+  by('summary-view').hidden = next !== 'summary'
   by('activity').hidden = next !== 'activity'
-  by('health').hidden = next !== 'health'
-  by('signals').hidden = next === 'activity' || next === 'health'
-  by('window-label').hidden = by('board').hidden = next !== 'live'
+  by('health').hidden = next !== 'health' || !!item
+  by('health-detail').hidden = next !== 'health' || !item
+  by('history').hidden = next !== 'history' || !!item
+  by('signals').hidden = next !== 'live' && !(next === 'history' && item)
+  by('board').hidden = next !== 'live' && next !== 'summary'
+  by('window-label').hidden = by('contact-card').hidden = next !== 'live'
   by('visual').hidden = next !== 'live' || !has3d
   by('pager').hidden = by('synthetic').hidden = true
   by('summary').replaceChildren(); stats([])
+  stream?.abort(); say('')
   if (next === 'live') { live = null; listen(); poll() }
-  else if (next === 'activity') { stream?.abort(); say(''); Activity.show() }
-  else if (next === 'health') { stream?.abort(); say(''); Health.show(api).catch(failed) }
-  else {
-    stream?.abort(); say('')
-    sessions().then(list => { session = list.find(s => s.batches); offset = 0; if (session) return load() }).catch(failed)
-  }
+  else if (next === 'activity') Activity.show()
+  else if (next === 'health') Health.show(api, item).catch(failed)
+  else if (next === 'history') sessions(item).catch(failed)
+  else { poll(); recent().catch(failed); Health.summary(api).catch(failed) }
 }
-by('tab-live').onclick = () => show('live')
-by('tab-history').onclick = () => show('history')
-by('tab-activity').onclick = () => show('activity')
-by('tab-health').onclick = () => show('health')
+function route() {
+  const [hash, item] = location.hash.slice(1).split('/')
+  show((ROUTES[hash] || ROUTES.resumen)[0], hash === 'salud' || hash === 'sesiones' ? item : undefined)
+}
+addEventListener('hashchange', () => {
+  if (by('app').hidden) return
+  route(); scrollTo(0, 0); by('title').focus({ preventScroll: true })
+})
 by('scale').onchange = by('window').onchange = () => { dirty = true }
 addEventListener('resize', () => { dirty = true })
 matchMedia('(prefers-color-scheme: dark)').onchange = () => { dirty = true }
@@ -416,6 +466,7 @@ matchMedia('(prefers-color-scheme: dark)').onchange = () => { dirty = true }
 function logout(message = '') {
   stream?.abort(); token = ''; sessionStorage.removeItem('token')
   by('app').hidden = by('tabs').hidden = true
+  by('title').textContent = 'Neural Journal'; by('back').hidden = true
   by('login').hidden = false; by('login-error').textContent = message; say('')
 }
 async function enter() {
@@ -423,7 +474,7 @@ async function enter() {
   if (token) sessionStorage.setItem('token', token)
   by('login').hidden = true
   by('app').hidden = by('tabs').hidden = false
-  show('live')
+  route()
   Activity.init(api).catch(() => { by('activity-note').textContent = 'Este navegador no permite guardar actividades.' })
 }
 by('login').onsubmit = e => {
@@ -443,7 +494,7 @@ function frame(now) {
 setInterval(() => {
   if (mode !== 'live' || !live || by('app').hidden) return
   summarize()
-  stats([['Retraso', live.delays.length ? Math.max(0, Math.round(middle(live.delays))) + ' ms' : '—'], ['Lotes guardados', live.batches], ['Lotes con avisos', live.gaps], ...(clipped.length ? [['Mal contacto', clipped.join(', ')]] : [])])
+  stats([['Retraso', live.delays.length ? Math.max(0, Math.round(middle(live.delays))) + ' ms' : '—'], ['Lotes guardados', live.batches], ['Lotes con avisos', live.gaps]])
 }, 1000)
 requestAnimationFrame(frame)
 // Behind Cloudflare Access no token is needed. Locally this shows the form.

@@ -146,22 +146,24 @@ const Activity = (() => {
   async function list() {
     const rows = await (await request('/v1/activities')).json()
     by('activities').replaceChildren(...rows.map(a => {
-      const row = el('tr'), cell = el('td')
-      row.setAttribute('aria-current', a.id === chosen)
-      for (const v of [new Date(a.started).toLocaleString('es'), KINDS[a.kind], a.ended ? span(new Date(a.ended) - new Date(a.started)) : 'En curso']) row.append(el('td', v))
-      const view = el('button', 'Ver'), erase = el('button', 'Borrar')
+      const item = el('li'), row = el('div', undefined, 'row'), info = el('div', undefined, 'text')
+      item.setAttribute('aria-current', a.id === chosen)
+      info.append(el('div', KINDS[a.kind]), el('div', new Date(a.started).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + (a.ended ? span(new Date(a.ended) - new Date(a.started)) : 'En curso')))
+      const view = el('button', 'Ver'), erase = el('button', 'Borrar', 'danger')
       view.onclick = async () => {
         const full = await (await request('/v1/activities/' + a.id)).json()
         chosen = a.id
         figures(full.points, new Date(full.ended || full.started) - new Date(full.started), full.motion)
         await list()
+        by('activity-stats').scrollIntoView({ block: 'center' })
       }
       erase.disabled = !a.ended
       erase.onclick = async () => { if (confirm('¿Borrar esta actividad y su recorrido? No se puede deshacer.')) { await request('/v1/activities/' + a.id, { method: 'DELETE' }); chosen = null; draw(); await list() } }
-      cell.append(view, ' ', erase); row.append(cell)
-      return row
+      row.append(info, view, erase); item.append(row)
+      return item
     }))
     by('no-activities').hidden = rows.length > 0
+    by('activities').hidden = !rows.length
   }
   function figures(points, ms, motion) {
     const d = distance(points), items = [['Tiempo', span(ms)], ['Distancia', points.length > 1 ? km(d) : '—'], ['Velocidad media', d > 20 ? (d / ms * 3600).toLocaleString('es', { maximumFractionDigits: 1 }) + ' km/h' : '—']]

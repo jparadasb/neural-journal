@@ -12,6 +12,16 @@ There is no write queue on the server. A commit took about 3 ms on the developme
 
 While idle, the board calls GET /v1/gateway on the ingest service every two seconds with its state in X-Gateway-State. While recording, each batch carries the same header. The response can include X-Command with start or stop. A command is delivered once and expires after 15 seconds, so an offline board does not start recording later. The response also carries X-Time, which sets the board clock between sessions. After a reboot the board resumes by itself with its saved configuration.
 
+## Views
+
+Resumen shows the board, the pinned measures and the last recording. Each measure in Salud opens its own page, where it can be pinned. The pinned list is kept in that browser only. Each view has its own address, so reload and the back button work.
+
+Charts show single days for a week or a month. Longer ranges average the days in each week, month or quarter. Daily totals leave today out of the average because the day is not complete.
+
+## Sensor contact
+
+En vivo rates each EEG channel from its last two seconds. A clipping channel, or more than 100 µV RMS between 1 and 44 Hz, is Malo. More than 40 µV RMS, or more than 100 µV RMS of 50 or 60 Hz mains noise, is Regular. The mark is the middle of the last five readings. The limits were chosen from a few recordings of one person. They do not measure impedance, and movement or blinks also raise the values.
+
 ## 3D waves
 
 The ribbons are decorative. Each height follows that band's share of 1–44 Hz EEG power over the last two seconds, averaged over channels that are not clipping. Blinks, muscle activity and poor contact change it. The view honours the reduced-motion setting.

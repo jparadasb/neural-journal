@@ -11,6 +11,7 @@ const assert = require("node:assert/strict");
     await page.goto("http://127.0.0.1:8080/");
     await page.fill("#token", process.env.ADMIN_TOKEN);
     await page.click("#login button");
+    await page.click("#tab-live");
     await page.getByText("Muse listo, sin grabar").waitFor();
     const begun = Date.now();
     await page.click("#record");
