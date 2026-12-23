@@ -15,6 +15,16 @@ Self-hosted recorder for a Muse 2 headband, phone activity and Apple Health data
 
 The portal interface is in Spanish.
 
+## Screenshots
+
+All values are invented.
+
+| Summary | One measure | Live | Sessions |
+| --- | --- | --- | --- |
+| <img src="docs/images/summary.png" width="200" alt="Summary view with the board state and pinned health measures"> | <img src="docs/images/measure.png" width="200" alt="Resting heart rate over six months"> | <img src="docs/images/live.png" width="200" alt="Live recording with the contact of each sensor and the EEG bands"> | <img src="docs/images/sessions.png" width="200" alt="Recordings grouped by day"> |
+
+<img src="docs/images/health-dark.png" width="800" alt="Health view on a desktop in dark mode, with measures outside the usual range">
+
 ## How it works
 
 ```mermaid
