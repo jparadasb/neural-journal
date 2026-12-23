@@ -1,0 +1,16 @@
+# Publishes the portal through Cloudflare. Create the Access application first.
+services:
+  api:
+    environment:
+      ACCESS_TEAM_DOMAIN: ${ACCESS_TEAM_DOMAIN:?set up Cloudflare Access first}
+      ACCESS_AUD: ${ACCESS_AUD:?set up Cloudflare Access first}
+      ACCESS_EMAILS: ${ACCESS_EMAILS:?set up Cloudflare Access first}
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy

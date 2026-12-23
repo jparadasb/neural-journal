@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Journal</title>
+<meta name="theme-color" content="#111314">
+<link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{color-scheme:light;--page:#f4f6f7;--surface:#fff;--ink:#191919;--muted:#5c6468;--line:#e0e5e7;--axis:#c3cacd;--s1:#257de0;--s2:#f47230;--s3:#00b894;--warn:#8a5a00}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111314;--surface:#191919;--ink:#efefef;--muted:#a3a9ac;--line:#2c3032;--axis:#454b4e;--s1:#338ced;--s2:#e76624;--s3:#00a888;--warn:#e5b04b}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:center;padding:.8rem 1.25rem;background:var(--surface);border-bottom:1px solid var(--line)}
+h1{font-size:1.05rem;margin:0}h2{font-size:.95rem;margin:0 0 .5rem}
+nav{display:flex;gap:.25rem}
+button,select,input{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:.35rem .75rem}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+nav button{border-color:transparent}nav button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
+:focus-visible{outline:3px solid var(--s1);outline-offset:1px}
+main{max-width:1280px;margin:auto;padding:1rem 1.25rem}
+.bar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin-bottom:.9rem}
+.bar label{display:flex;gap:.5rem;align-items:center}.bar input[type=range]{padding:0;width:min(320px,60vw)}
+.stats{display:flex;flex-wrap:wrap;gap:.4rem 2rem;margin:0 0 .9rem}.stats div{display:flex;gap:.5rem}
+dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+section.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:.8rem 1rem;margin-bottom:1rem}
+.plot{position:relative}.plot canvas{display:block;width:100%;height:92px}
+.plot.motion canvas{height:130px}
+.name{display:flex;gap:1rem;font-size:.85rem;font-weight:600}.name span{font-weight:400;color:var(--muted)}
+.key::before{content:"";display:inline-block;width:14px;height:2px;margin-right:.35rem;vertical-align:middle;background:var(--c)}
+#tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:.4rem .6rem;font-size:.82rem;z-index:2}
+#tip div{color:var(--muted)}#tip b{color:var(--ink);font-variant-numeric:tabular-nums}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:right;padding:.3rem .6rem;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:500}
+tr[aria-current=true] td{background:var(--page);font-weight:600}
+#waves{display:block;width:100%;height:clamp(230px,38vw,420px);border-radius:12px;background:#090d13;cursor:grab;touch-action:pan-y}
+#bands{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;margin:.6rem 0 0;font-size:.88rem}#bands b{font-variant-numeric:tabular-nums}
+#route{width:100%;height:260px}button.primary{background:var(--ink);color:var(--surface);border-color:var(--ink);font-weight:600}
+.trend canvas{display:block;width:100%;height:150px}.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:0 1rem}
+#health-copy a{display:inline-block;padding:.6rem .9rem;border:1px solid var(--line);border-radius:8px;color:inherit}
+summary{cursor:pointer;font-weight:600;font-size:1.1rem;padding:.6rem 0}
+.notice{color:var(--warn);font-weight:600}.muted{color:var(--muted)}
+#login{max-width:460px;margin:10vh auto}#login input{width:100%;margin:.4rem 0 .8rem}code{overflow-wrap:anywhere;font-size:.85rem}
+</style>
+<header><h1>Neural Journal</h1>
+<nav id="tabs" hidden><button id="tab-live" aria-pressed="true">En vivo</button><button id="tab-history" aria-pressed="false">Histórico</button><button id="tab-activity" aria-pressed="false">Actividad</button><button id="tab-health" aria-pressed="false">Salud</button></nav>
+<span id="state" role="status" class="muted"></span></header>
+<main>
+<form id="login" class="card" hidden><h2>Acceso local</h2>
+<label>Token de administrador<input id="token" type="password" autocomplete="current-password" required></label>
+<button>Entrar</button><p id="login-error" role="alert" class="notice"></p>
+<p class="muted">Está en <code>.env</code>, como <code>ADMIN_TOKEN</code>. Se conserva solo hasta cerrar esta pestaña.</p></form>
+<div id="app" hidden>
+<div id="activity" hidden>
+<section class="card"><h2>Actividad con el teléfono</h2>
+<div class="bar"><label id="kind-label">Tipo<select id="kind"><option value="walk">Caminar</option><option value="run">Correr</option><option value="bike">Bicicleta</option><option value="other">Otra</option></select></label>
+<button id="activity-start" class="primary">Iniciar actividad</button><button id="activity-stop" class="primary" hidden>Terminar</button></div>
+<p id="activity-note" role="status">El navegador deja de registrar si bloqueas el teléfono o cambias de app.</p>
+<dl class="stats" id="activity-stats"></dl><canvas id="route" role="img" aria-label="Forma del recorrido, sin mapa" hidden></canvas><p id="sync" class="notice" role="status"></p></section>
+<section class="card"><h2>Actividades guardadas</h2><div class="wrap"><table><thead><tr><th>Inicio</th><th>Tipo</th><th>Duración</th><th></th></tr></thead><tbody id="activities"></tbody></table></div><p id="no-activities" class="muted" hidden>Todavía no hay actividades.</p></section>
+</div>
+<div id="health" hidden>
+<div class="bar"><label>Periodo<select id="health-range"><option value="30">30 días</option><option value="90" selected>90 días</option><option value="365">1 año</option><option value="0">Todo</option></select></label><span id="health-sync" class="muted" role="status"></span></div>
+<p id="health-warning" class="notice" role="status"></p>
+<p id="no-health" class="muted" hidden>Todavía no hay datos de Salud en este periodo.</p>
+<section class="card" id="health-change" hidden><h2>Últimos 14 días frente a tu último año</h2><p class="muted">Lo habitual es el rango donde cayó el 90 % de tus medianas de 14 días del último año. Con tantas medidas, alguna sale del rango por azar: mira si cambian varias a la vez. No es un diagnóstico.</p><div class="wrap"><table><thead><tr><th>Medida</th><th>Ahora</th><th>Habitual</th><th>Cambio</th></tr></thead><tbody id="health-change-rows"></tbody></table></div><p id="health-same" class="muted"></p></section>
+<div id="health-plots"></div>
+<section class="card" id="health-days" hidden><h2>Días</h2><div class="wrap" style="max-height:420px;overflow:auto"><table><thead><tr id="health-head"></tr></thead><tbody id="health-rows"></tbody></table></div></section>
+<section class="card"><h2>Conectar el iPhone</h2><p class="muted">Desde el iPhone, cada enlace crea una automatización en Health Auto Export. Revísala y actívala en la app. Los enlaces contienen la credencial: no los compartas.</p><button id="health-setup">Mostrar enlaces</button><div id="health-copy"></div><p id="health-copied" role="status"></p></section>
+<section class="card"><h2>Borrar</h2><button id="health-erase">Borrar todos los datos de Salud</button></section>
+</div>
+<div id="signals">
+<section class="card" id="board"><div class="bar" style="margin:0"><strong id="board-state" role="status">Comprobando la placa…</strong><button id="record" class="primary" disabled>Iniciar grabación</button><button id="halt" hidden>Detener</button></div><p id="board-help" class="muted" style="margin:.4rem 0 0"></p></section>
+<section class="card" id="visual"><canvas id="waves" role="img" aria-label="Animación de cinco ondas, una por banda de EEG"></canvas>
+<div id="bands"></div><p id="waves-note" class="muted" style="margin:.4rem 0 0">Animación decorativa. La altura sigue el reparto aproximado de potencia del EEG; parpadeos y mal contacto lo alteran.</p></section>
+<div id="history" hidden>
+<section class="card"><h2>Sesiones</h2><div class="wrap"><table><thead><tr><th>Inicio</th><th>Origen</th><th>Estado</th><th>Duración aprox.</th><th>Lotes</th><th>Lotes con avisos</th><th></th></tr></thead><tbody id="sessions"></tbody></table></div><p id="empty" class="muted" hidden>Todavía no hay sesiones.</p></section>
+</div>
+<div class="bar">
+<span id="pager" class="bar" hidden style="margin:0"><button id="prev">Anterior</button><button id="next">Siguiente</button><label>Posición<input id="position" type="range" min="0" value="0"></label><button id="csv">Descargar CSV</button></span>
+<label id="window-label">Ventana<select id="window"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="30">30 s</option></select></label>
+<label>Escala EEG<select id="scale"><option value="0">Automática</option><option value="50">±50</option><option value="100">±100</option><option value="250">±250</option><option value="1000">±1000</option></select></label>
+</div>
+<p id="synthetic" class="notice" hidden>Datos sintéticos: no proceden del Muse.</p>
+<dl class="stats" id="stats"></dl>
+<div id="plots"></div>
+<section class="card"><h2>Resumen de lo que se ve</h2><div class="wrap"><table><thead><tr><th>Canal</th><th>Muestras</th><th>Mínimo</th><th>Media</th><th>Máximo</th><th>Unidad</th></tr></thead><tbody id="summary"></tbody></table></div></section>
+</div></div></main>
+<div id="tip" hidden></div>
+<script src="/waves.js"></script><script src="/activity.js"></script><script src="/health.js"></script><script src="/portal.js"></script></html>

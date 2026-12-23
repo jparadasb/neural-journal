@@ -1,0 +1,102 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Journal · Muse</title>
+<style>
+*{box-sizing:border-box}body{background:#101c25;color:#f3fbff;font:16px/1.55 system-ui;margin:5vh auto;max-width:640px;padding:1rem}header{color:#80e2cb;letter-spacing:.12em;font-size:.86rem}h1{font-size:1.9rem;margin:.5rem 0}section{background:#192c38;border:1px solid #315062;padding:1.2rem;border-radius:16px;margin:1rem 0}button{font:inherit;font-weight:600;border:1px solid #80e2cb;color:#93ffe6;background:none;border-radius:10px;padding:.65rem 1rem;margin:.25rem}button:first-child{background:#80e2cb;color:#122635}button:disabled{opacity:.42}dl{display:grid;grid-template-columns:1fr auto;gap:.75rem}dd{font-variant-numeric:tabular-nums}p{color:#c4d6df}small{color:#eabe85}
+select,input{display:block;width:100%;font:inherit;color:inherit;background:#101c25;border:1px solid #638196;border-radius:.5rem;padding:.6rem;margin:.25rem 0 .8rem}h2{font-size:1.2rem;margin:0 0 .6rem}select:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #f3be7c}dd{margin-left:.5rem}button:not(:disabled){cursor:pointer}</style>
+<header>NEURAL JOURNAL / ESP32-S3</header>
+<h1 id="state" role="status">Conectando…</h1>
+<small>Registro real · Datos cifrados en tu servidor privado</small>
+<section><h2>Conexión privada</h2>
+<dl><dt>Wi-Fi</dt><dd id="wifi">—</dd><dt>Servidor HTTPS</dt><dd id="tls">—</dd></dl>
+<details open id="setup"><summary>Configurar Wi-Fi de 2,4 GHz</summary>
+<form id="network" method="post" autocomplete="off">
+<label>Redes disponibles<select id="networks" required><option value="">Elige una red</option><option value="manual">Otra red u oculta…</option></select></label>
+<button type="button" id="refresh">Actualizar lista</button>
+<p role="status" id="scan">Buscando redes…</p>
+<label id="manual" hidden>Nombre de la red<input id="ssid" disabled required maxlength="32" autocapitalize="none" spellcheck="false"></label>
+<label>Contraseña<input id="password" required type="password" autocomplete="new-password" minlength="8" maxlength="63"></label>
+<button id="join" type="submit">Conectar</button></form>
+<p id="note" role="status">La placa guarda la red cuando logra conectarse. Si cambia el canal, vuelve a la red del QR.</p></details></section>
+<section><div id="devices"></div><div><button id="start">Iniciar</button><button id="stop">Detener</button><button id="forget">Olvidar y buscar</button></div>
+<p id="help"></p></section>
+<section><strong>Recepción BLE</strong><dl>
+<dt>Lotes confirmados</dt><dd id="committed">—</dd><dt>En envío</dt><dd id="pending">—</dd><dt>Segmento</dt><dd id="segment">—</dd>
+<dt>Notificaciones del segmento</dt><dd id="packets">—</dd>
+<dt>Cola de entrada</dt><dd id="queued">—</dd>
+<dt>Descartes desde el arranque</dt><dd id="drops">—</dd></dl></section>
+<p>El punto de acceso se apaga solo cuando hay Wi-Fi y ningún móvil conectado. Vuelve a abrirse si se pierde la red. La grabación continúa aunque cierres esta página. Detén la transmisión y espera a que se vacíe la cola antes de apagar la placa.</p>
+<script>
+const by=id=>document.getElementById(id)
+let wasOnline=false
+const picker=by('networks')
+function manualMode(){
+ const manual=picker.value==='manual'
+ by('manual').hidden=!manual
+ by('ssid').disabled=!manual
+}
+picker.onchange=()=>{manualMode();by('password').value=''}
+async function scan(refresh=false){
+ const button=by('refresh')
+ button.disabled=true
+ by('scan').textContent='Buscando redes de 2,4 GHz…'
+ try{
+  const res=await fetch('/networks',refresh?{method:'POST',headers:{'X-Journal':'1'}}:{})
+  if(!res.ok)throw Error()
+  const data=await res.json()
+  if(data.busy){setTimeout(()=>scan(),750);return}
+  if(data.failed)throw Error()
+  const old=picker.value
+  picker.options.length=1
+  for(const {ssid,rssi} of data.items){
+   const strength=rssi>=-60?'Fuerte':rssi>=-75?'Media':'Débil'
+   picker.add(new Option(ssid+' · '+strength,'net:'+ssid))
+  }
+  picker.add(new Option('Otra red u oculta…','manual'))
+  picker.value=old
+  if(picker.selectedIndex<0){picker.selectedIndex=0;by('password').value=''}
+  manualMode()
+  by('scan').textContent=data.items.length?data.items.length+' redes compatibles · WPA2':'No se encontraron redes compatibles. Prueba otra vez o añade una red oculta.'
+ }catch{
+  by('scan').textContent='No se pudo actualizar. Puedes escribir el nombre en «Otra red u oculta».'
+ }
+ button.disabled=false
+}
+by('refresh').onclick=()=>scan(true)
+scan()
+by('network').onsubmit=async e=>{
+ e.preventDefault()
+ const body=JSON.stringify({ssid:picker.value==='manual'?by('ssid').value:picker.value.slice(4),password:by('password').value})
+ by('password').value=''
+ by('note').textContent='Conectando… Si cambia el canal, vuelve a la red del QR.'
+ try{const r=await fetch('/wifi',{method:'POST',headers:{'X-Journal':'1','Content-Type':'application/json'},body})
+ if(!r.ok) throw Error()}catch{by('note').textContent='Comprueba la conexión a la red del QR y los datos de tu red.'}
+}
+async function send(key){
+ try{const r=await fetch('/control',{method:'POST',headers:{'X-Journal':'1'},body:key})
+ if(!r.ok)throw Error()}catch{by('state').textContent='No se pudo enviar el comando'}
+}
+for(const [id,k] of Object.entries({start:'d',stop:'h',forget:'x'}))by(id).onclick=()=>send(k)
+let previous=''
+async function update(){
+ try{
+ const s=await (await fetch('/status',{signal:AbortSignal.timeout(3000)})).json()
+ by('state').textContent=s.streaming?'Grabación activa':s.ready?'Muse conectado':s.connected?'Preparando sensores':s.selected?'Intentando conectar':'Buscando Muse'
+ by('help').textContent=s.ready?'Comprueba que aumente el contador al iniciar.':s.selected?'Si tarda en conectar, acerca la diadema o vuelve a buscar.':'Enciende la diadema y desconéctala de otras aplicaciones.'
+ by('wifi').textContent=s.wifi?'Conectado':'Sin conexión'
+ by('tls').textContent=!s.configured?'Falta configurar por USB':s.tls?'Verificado':s.http>=400?'Error '+s.http:'Esperando'
+ if(s.wifi&&!wasOnline)by('setup').open=false
+ wasOnline=s.wifi
+ by('start').disabled=!s.ready||s.streaming||!s.tls
+ by('stop').disabled=!s.selected
+ for(const k of ['packets','segment','drops','queued','committed','pending'])by(k).textContent=s[k]+(k==='queued'?' / '+s.capacity:'')
+ const signature=JSON.stringify([s.devices,s.selected])
+ if(signature!==previous){
+ previous=signature
+ by('devices').replaceChildren()
+ if(!s.selected)s.devices.forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>send(String(i+1));by('devices').append(b)})
+ }
+ }catch{by('state').textContent='Sin conexión con la placa'}
+ setTimeout(update,1000)
+}
+update()
+</script></html>

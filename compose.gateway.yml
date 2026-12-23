@@ -1,0 +1,19 @@
+services:
+  ingest:
+    build: .
+    user: "${INGEST_UID:?}"
+    env_file: .private/tls/gateway.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db/journal
+      DATA_KEY: ${DATA_KEY:?}
+      SOURCE: muse_ble
+      GATEWAY_ID: esp32-s3
+      INGEST_ONLY: "1"
+    volumes:
+      - ./.private/tls/server.pem:/tls/server.pem:ro
+      - ./.private/tls/server.key:/tls/server.key:ro
+    ports: ["${INGEST_IP:?}:8443:8443"]
+    command: ["uvicorn","services.api.main:app","--host","0.0.0.0","--port","8443","--ssl-keyfile","/tls/server.key","--ssl-certfile","/tls/server.pem","--no-access-log","--no-proxy-headers"]
+    depends_on:
+      api:
+        condition: service_healthy

@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.dump*
+.ruff_cache/
+firmware/**/build/
+firmware/**/sdkconfig*
+!firmware/**/sdkconfig.defaults
+.private/
+.cloudflare/
+export*.zip
+export*.xml
+firmware/esp32-s3/main/ca.pem
